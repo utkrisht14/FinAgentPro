@@ -1,0 +1,30 @@
+# Implementation status
+
+This table tracks the local research workflow and its verification.
+
+| Capability | State | Evidence |
+|---|---|---|
+| uv environment and reproducible lock | Implemented | pyproject.toml, uv.lock, start.ps1 |
+| Configuration / models / logging | Implemented | finsight/config.py, models/, logging_config.py |
+| SEC, market and optional FRED adapters | Implemented, mocked/offline verification | data/ |
+| Deterministic financial analytics | Implemented, unit tested | tools/calculations.py |
+| One Finance MCP server | Implemented, real stdio integration tested | mcp/ |
+| Main Deep Agent and static specialists | Implemented, scripted model integration tested | agents/ |
+| Skills and structured outputs | Implemented | skills/, specialist response schemas |
+| State / Store / Filesystem / Composite backends | Implemented | backends/, memory projection tests |
+| Offloading | Implemented | artifact tools and compact manager context |
+| Summarization | Implemented in live conversations, scripted middleware test | agents/chat.py |
+| SQLite checkpoint recovery | Implemented and tested | runtime.py, test_checkpointing.py |
+| HITL pause, approve, reject, resume | Implemented and tested | workflows/approvals.py |
+| Watchlist, preferences, saved research | Implemented | memory/manager.py |
+| Streamlit dashboard and follow-up chat | Implemented; UI flow tested | ui.py, test_ui.py |
+| Markdown, JSON, CSV export | Implemented | reports/, ui.py |
+| Docker | Supplied, local daemon unavailable for verification | Dockerfile, compose.yaml |
+| Hosted GitHub repository | Source and setup instructions | [FinAgentPro on GitHub](https://github.com/utkrisht14/FinAgentPro) |
+| Live model research quality evaluation | Requires user's model/provider configuration | No bundled credentials |
+| Fiscal-year valuation / peer comparison | Implemented and tested | Guarded deterministic ratios, fiscal-calendar alignment, UI/CLI/chat workflows |
+| Diluted EPS | Implemented with per-share units | SEC normalization |
+| Historical point-in-time valuation / ROIC | Optional extension | Requires additional reliable inputs |
+| GCP | Deferred per spec | No cloud deployment |
+
+No paid service, external account, brokerage integration or cloud resource was created.

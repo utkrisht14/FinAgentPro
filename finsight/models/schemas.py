@@ -1,3 +1,21 @@
+"""Validated data structures shared by retrieval, calculations, agents, and the UI.
+
+These classes are Pydantic models: their declared fields become keyword arguments
+to an automatically generated constructor, so no manual ``__init__`` is needed.
+For example, ``Company(ticker="msft", name="Microsoft", cik="0000789019")``
+validates the supplied fields and normalizes the ticker to ``MSFT``.
+
+The Args sections describe constructor fields. Fields without defaults are
+required, including nullable fields unless a default is explicitly declared.
+Default factories create separate lists/dictionaries for each model instance.
+Pydantic runs decorated validators automatically during model validation and
+reports rejected input as a ValidationError.
+
+Percentage ratios use fractions (0.15 means 15%); valuation multiples use times.
+Monetary totals are USD; per-share facts retain their units in source metadata.
+Missing financial values are represented by None rather than invented zeros.
+"""
+
 from datetime import UTC, date, datetime
 from typing import Literal
 

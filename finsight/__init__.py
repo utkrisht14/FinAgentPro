@@ -1,0 +1,1 @@
+"""FinSight financial research workspace."""

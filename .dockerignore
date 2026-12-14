@@ -1,0 +1,12 @@
+.venv
+.uv-cache
+.python
+.git
+.env
+runtime
+__pycache__
+.pytest_cache
+.ruff_cache
+tests
+docs
+*.egg-info

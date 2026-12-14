@@ -1,23 +1,20 @@
-""""
-This file converts raw SEC financial data into consistent annual records, aligning reporting periods, metric names,
-and units so the program can calculate and compare financial performance reliably.
-"""
+"""Normalize SEC facts by actual duration/end date, not filing FY labels."""
+
 import math
-from datetime import date
 from dataclasses import dataclass
+from datetime import date
 
 from finsight.data.http import DataUnavailable
 from finsight.models.schemas import AnnualPeriod, Company, FinancialDataset, Source
 
-
-TAGS =  {
+TAGS = {
     "eps_diluted": ["EarningsPerShareDiluted"],
     "revenue": [
         "RevenueFromContractWithCustomerExcludingAssessedTax",
         "Revenues",
         "SalesRevenueNet",
         "RevenueFromContractWithCustomerIncludingAssessedTax",
-        "RevenuesNetOfInterestExpense"
+        "RevenuesNetOfInterestExpense",
     ],
     "cost_of_revenue": ["CostOfRevenue", "CostOfGoodsAndServicesSold"],
     "gross_profit": ["GrossProfit"],
@@ -38,7 +35,6 @@ TAGS =  {
     "dividends": ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"],
     "share_repurchases": ["PaymentsForRepurchaseOfCommonStock"],
 }
-
 INSTANT = {
     "cash",
     "current_assets",
@@ -50,10 +46,10 @@ INSTANT = {
     "long_term_debt",
 }
 
+
 @dataclass(frozen=True)
 class _FactCandidate:
-    """
-    Internal parsed fact, retaining its original item for source metadata.
+    """Internal parsed fact, retaining its original item for source metadata.
 
     Attributes:
         item: Original SEC fact containing filing and accession metadata.
@@ -75,18 +71,17 @@ class _FactCandidate:
 def _unit_for_field(field: str) -> str:
     """Return the SEC unit key for a normalized metric name.
 
-        Args:
-            field: Metric key from TAGS.
+    Args:
+        field: Metric key from TAGS.
 
-        Returns:
-            USD/shares for diluted EPS; USD for all other supported metrics.
-        """
+    Returns:
+        USD/shares for diluted EPS; USD for all other supported metrics.
+    """
     return "USD/shares" if field == "eps_diluted" else "USD"
 
 
-def _parse_candidate(field: str, tag: str, rank: int, item: dict) -> _FactCandidate:
-    """
-    Parse a fact and exclude invalid or unsupported observations.
+def _parse_candidate(field: str, tag: str, rank: int, item: dict) -> _FactCandidate | None:
+    """Parse a fact and exclude invalid or unsupported observations.
 
     Args:
         field: Normalized metric name; INSTANT identifies balance-sheet fields.
@@ -98,17 +93,14 @@ def _parse_candidate(field: str, tag: str, rank: int, item: dict) -> _FactCandid
         A finite fact from a 10-K or 10-K/A, or None for malformed or rejected
         input. Duration facts must span 330–380 days; instant facts need no start.
     """
-
     try:
         end = date.fromisoformat(item["end"])
-        start = date.isoformat(item["start"]) if "start" in item else None
+        start = date.fromisoformat(item["start"]) if "start" in item else None
         value = float(item["val"])
         if not math.isfinite(value) or item.get("form") not in ("10-K", "10-K/A"):
             return None
-
         # Filing FY labels can describe a later year than a comparative fact.
         # Use actual dates to distinguish annual facts from quarterly facts.
-
         if field not in INSTANT and (start is None or not 330 <= (end - start).days <= 380):
             return None
         return _FactCandidate(item, end, start, rank, tag, value)
@@ -117,8 +109,7 @@ def _parse_candidate(field: str, tag: str, rank: int, item: dict) -> _FactCandid
 
 
 def _collect_candidates(facts: dict) -> dict[str, list[_FactCandidate]]:
-    """
-    Gather supported facts in metric and tag-priority order.
+    """Gather supported facts in metric and tag-priority order.
 
     Args:
         facts: US-GAAP namespace from the SEC company-facts payload.
@@ -127,7 +118,6 @@ def _collect_candidates(facts: dict) -> dict[str, list[_FactCandidate]]:
         Each supported metric mapped to its valid candidates, including empty
         lists for missing metrics. Other currencies and unit buckets are ignored.
     """
-
     candidates = {}
     for field, tags in TAGS.items():
         rows = []
@@ -141,10 +131,10 @@ def _collect_candidates(facts: dict) -> dict[str, list[_FactCandidate]]:
     return candidates
 
 
-def _select_annual_anchors(candidates: dict[str, list[_FactCandidate]], years: int,
-                           ) -> tuple[str, list[tuple[date, date]]]:
-    """
-    Choose the metric and annual date ranges that define the dataset.
+def _select_annual_anchors(
+    candidates: dict[str, list[_FactCandidate]], years: int
+) -> tuple[str, list[tuple[date, date]]]:
+    """Choose the metric and annual date ranges that define the dataset.
 
     Args:
         candidates: Supported metric candidates from _collect_candidates.
@@ -158,31 +148,24 @@ def _select_annual_anchors(candidates: dict[str, list[_FactCandidate]], years: i
     Raises:
         DataUnavailable: If no supported annual USD duration facts exist.
     """
-
-
-    # Choose the first field with available candidates, prioritizing revenue, net income, then operating cash flow;
-    # default to revenue if none exist.
     anchor_field = next(
         (field for field in ("revenue", "net_income", "operating_cash_flow") if candidates[field]),
         "revenue",
     )
-
     # Only duration fields can anchor a year; instant balance-sheet facts cannot.
-    anchors = {(row.end, row.start) for row in candidates["anchor_field"] if row.start is not None}
-
-    # Sort unique period end dates and keep the most recent requested number of years.
+    anchors = {(row.end, row.start) for row in candidates[anchor_field] if row.start is not None}
     ends = sorted({end for end, _ in anchors})[-years:]
-
     if not ends:
-        raise DataUnavailable(f"No supported annual USD duration facts. Industry-specific tags may be needed.")
-
-    # Return Anchor Field & Pair each selected end date with its earliest start date to choose the longest annual period.
+        raise DataUnavailable(
+            "No supported annual USD duration facts. Industry-specific tags may be needed."
+        )
     return anchor_field, [(min(start for e, start in anchors if e == end), end) for end in ends]
 
 
-def _select_period_candidate(field: str, rows: list[_FactCandidate], start: date, end: date):
-    """
-    Select the preferred fact matching one annual period.
+def _select_period_candidate(
+    field: str, rows: list[_FactCandidate], start: date, end: date
+) -> _FactCandidate | None:
+    """Select the preferred fact matching one annual period.
 
     Args:
         field: Normalized metric name.
@@ -195,19 +178,15 @@ def _select_period_candidate(field: str, rows: list[_FactCandidate], start: date
         or None if missing. Duration facts must match both dates; instant facts
         match only the end date. Exact ties retain the first eligible candidate.
     """
-
-    # Keep facts matching the period end date, requiring the start date to match only for non-instant fields.
     eligible = [row for row in rows if row.end == end and (field in INSTANT or row.start == start)]
-
     # Later filings can restate prior-year comparatives, even under another tag.
     return max(eligible, key=lambda row: (row.item.get("filed", ""), -row.rank), default=None)
 
 
 def _build_source(
     company: Company, field: str, candidate: _FactCandidate, start: date, end: date
-    ) -> Source:
-    """
-    Build provenance for the chosen metric observation.
+) -> Source:
+    """Build provenance for the chosen metric observation.
 
     Args:
         company: Company identity, including ticker and SEC CIK.
@@ -239,10 +218,9 @@ def _build_source(
 
 
 def _build_period(
-        company: Company,  candidates: dict[str, list[_FactCandidate]], start: date, end: date
-    ) -> AnnualPeriod:
-    """
-    Assemble normalized values and sources for a single annual period.
+    company: Company, candidates: dict[str, list[_FactCandidate]], start: date, end: date
+) -> AnnualPeriod:
+    """Assemble normalized values and sources for a single annual period.
 
     Args:
         company: Company whose financials are being normalized.
@@ -264,10 +242,9 @@ def _build_period(
 
 
 def _collect_warnings(
-        company: Company, anchor_field: str, periods: list[AnnualPeriod], years: int
-    ) -> list[str]:
-    """
-    Describe coverage and interpretation limitations in a stable order.
+    company: Company, anchor_field: str, periods: list[AnnualPeriod], years: int
+) -> list[str]:
+    """Describe coverage and interpretation limitations in a stable order.
 
     Args:
         company: Company metadata used to identify bank-specific limitations.
@@ -281,41 +258,36 @@ def _collect_warnings(
         The debt-coverage warning is always included.
     """
     warnings = []
-
-    # Warn when revenue is unavailable and another metric was used to define annual periods.
     if anchor_field != "revenue":
-        warnings.append(f"Revenue is unavailable; other annual fields are retained without estimating revenue.")
-
-    # Warn that banks require different interpretation from typical industrial companies.
+        warnings.append(
+            "Revenue is unavailable; other annual fields are retained without estimating revenue."
+        )
     if company.industry and "bank" in company.industry.lower():
         warnings.append(
-            "Bank accounting requires industry-specific interpretation; "
-            "conventional FCF and industrial-company margins may not be meaningful."
+            "Bank accounting requires industry-specific interpretation; conventional FCF and industrial-company margins may not be meaningful."
         )
-
-    # Warn when consecutive annual periods are not spaced roughly one year apart.
+    for period in periods:
+        missing = [field for field, value in period.values.items() if value is None]
+        if missing:
+            warnings.append(f"{period.end}: unavailable fields: {', '.join(missing)}")
     if any(
-            not 330 <= (b.end - a.end).days <= 380 for a, b in zip(periods, periods[1:], strict=False)
+        not 330 <= (b.end - a.end).days <= 380 for a, b in zip(periods, periods[1:], strict=False)
     ):
         warnings.append(
             "Annual series contains gaps; year-over-year growth and average-balance returns are skipped across gaps."
         )
-        warnings.append(
-            "Debt uses current and noncurrent long-term borrowings; commercial paper and leases may be excluded."
-        )
-
-    # Warn when fewer annual periods were available than the user requested.
+    warnings.append(
+        "Debt uses current and noncurrent long-term borrowings; commercial paper and leases may be excluded."
+    )
     if len(periods) < years:
         warnings.append(
             f"Only {len(periods)} comparable annual periods available; requested {years}."
         )
-
     return warnings
 
 
 def normalize_facts(company: Company, payload: dict, years: int = 5) -> FinancialDataset:
-    """
-    Convert raw SEC company facts into comparable annual financial records.
+    """Convert raw SEC company facts into comparable annual financial records.
 
     Args:
         company: Resolved company identity and industry metadata.

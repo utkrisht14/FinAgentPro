@@ -1,0 +1,20 @@
+services:
+  finsight:
+    build: .
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      FINSIGHT_MODE: ${FINSIGHT_MODE:-demo}
+      SEC_USER_AGENT: ${SEC_USER_AGENT:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:8b}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      FRED_API_KEY: ${FRED_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - finsight-data:/app/runtime
+volumes:
+  finsight-data:

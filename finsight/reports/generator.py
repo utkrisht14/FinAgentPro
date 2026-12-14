@@ -1,0 +1,97 @@
+from finsight.models.schemas import ResearchReport
+from finsight.tools.calculations import FORMULAS
+
+
+def render_report(report: ResearchReport) -> str:
+    lines = [
+        f"# {report.company.ticker} — FinSight research",
+        "",
+        f"**{report.company.name}** · {report.created_at:%Y-%m-%d %H:%M UTC}",
+        "",
+        "**SYNTHETIC DEMO — NOT ACTUAL COMPANY DATA**" if report.demo else "**Live research**",
+        "",
+        "## Executive summary",
+        report.executive_summary,
+        "",
+        "## Research plan",
+    ]
+    lines.extend(f"- {step}" for step in report.plan)
+    if report.fundamental:
+        f = report.fundamental
+        lines += [
+            "",
+            "## Financial performance / profitability / cash flow / balance sheet",
+            "",
+            "USD amounts; ratios shown as fractions. Periods are annual year-end dates.",
+            "",
+            "| Period | Revenue | Operating margin | Free cash flow | Borrowings |",
+            "|---|---:|---:|---:|---:|",
+        ]
+
+        def fmt(value):
+            return "Unavailable" if value is None else f"{value:,.4f}"
+
+        for period, metrics in f.metrics.items():
+            lines.append(
+                "| "
+                + " | ".join(
+                    [period]
+                    + [
+                        fmt(metrics.get(k))
+                        for k in ("revenue", "operating_margin", "free_cash_flow", "debt")
+                    ]
+                )
+                + " |"
+            )
+        lines += [
+            f"\nRevenue CAGR (observed period): {fmt(f.revenue_cagr)}",
+            "Every financial input retains its SEC tag, unit, period and filing in Sources / exported JSON.",
+        ]
+    if report.market:
+        lines += ["", "## Market performance and valuation"]
+        for key, value in {
+            **report.market.return_metrics,
+            **report.market.risk_metrics,
+            **report.market.valuation_metrics,
+        }.items():
+            lines.append(f"- {key}: {'Unavailable' if value is None else f'{value:.4f}'}")
+        if report.market.valuation_period:
+            lines.append(
+                f"Valuation denominator: fiscal year ended {report.market.valuation_period}; quote: {report.market.valuation_as_of}. Multiples are not TTM."
+            )
+        if not report.market.valuation_metrics:
+            lines.append(
+                "Valuation multiples unavailable: time-aligned capitalization inputs are not supplied."
+            )
+    lines += ["", "## Cited findings"]
+    findings = list(report.findings)
+    if report.risk:
+        lines += [f"\n### Filing risks · {report.risk.filing_type} · {report.risk.filing_date}"]
+        findings += (
+            report.risk.major_risks
+            + report.risk.management_commentary
+            + report.risk.liquidity_observations
+            + report.risk.legal_or_regulatory_points
+        )
+    for finding in findings:
+        lines.append(f"- **{finding.kind}**: {finding.text} [{'; '.join(finding.source_ids)}]")
+    if report.macro:
+        lines += ["", "## Macro context"]
+        for name, series in report.macro.items():
+            lines.append(f"- {name}: {series}")
+    lines += ["", "## Limitations and missing evidence"]
+    lines.extend(f"- {item}" for item in report.limitations)
+    lines += ["", "## Sources"]
+    for source in report.sources:
+        lines.append(
+            f"- `{source.id}` — [{source.label}]({source.url}); period={source.period or 'n/a'}; "
+            f"tag={source.tag or 'n/a'}; unit={source.unit or 'n/a'}; filing={source.filing_date or 'n/a'}"
+        )
+    lines += ["", "## Calculation notes"]
+    lines.extend(f"- **{name}**: {formula}" for name, formula in FORMULAS.items())
+    lines += [
+        "",
+        "Research and education only. No trade execution or guaranteed investment advice.",
+        "",
+    ]
+    return "\n".join(lines)

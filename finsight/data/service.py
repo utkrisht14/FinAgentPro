@@ -1,26 +1,23 @@
 """Application service shared by the MCP server and deterministic research workflow."""
 
-
 import json
 import uuid
 
-from datetime import datetime, UTC
-
 from finsight.config import Settings
+from finsight.data import demo
 from finsight.data.cache import JsonCache
 from finsight.data.fred_client import FredClient
 from finsight.data.http import CachedHttp
 from finsight.data.market_client import YahooMarketProvider
 from finsight.data.normalization import normalize_facts
 from finsight.data.sec_client import SecClient
-from finsight.models.schemas import Company, MarketSnapshot, Source
-
+from finsight.models.schemas import Company
 
 
 class FinanceService:
     def __init__(self, settings: Settings):
         self.settings = settings.prepare()
-        self.cache = JsonCache(settings.data_dir / "cache" / "response.sqlite")
+        self.cache = JsonCache(settings.data_dir / "cache" / "responses.sqlite")
         self._sec = None
 
     @property
@@ -40,44 +37,54 @@ class FinanceService:
         return self._sec
 
     def company(self, ticker):
-        """Return company metadata for the requested ticker using the SEC provider."""
         ticker = Company.valid_ticker(ticker)
-        return self.sec.company(ticker)
+        return demo.company(ticker) if self.settings.mode == "demo" else self.sec.company(ticker)
 
     def financials(self, ticker, years=5):
-        """Return normalized annual financial data for the requested ticker and number of years."""
+        if self.settings.mode == "demo":
+            return demo.financials(ticker, years)
         entity = self.company(ticker)
         return normalize_facts(entity, self.sec.facts(entity), years)
 
     def prices(self, ticker, years=5):
-        """Return historical market price data for the requested ticker using Yahoo Finance data."""
         ticker = Company.valid_ticker(ticker)
-        return YahooMarketProvider(self.cache, self.settings.data_dir / "cache" / "yahoo").history(ticker, years)
+        if self.settings.mode == "demo":
+            return demo.prices(ticker, years)
+        return YahooMarketProvider(self.cache, self.settings.data_dir / "cache" / "yahoo").history(
+            ticker, years
+        )
 
     def filing(self, ticker, form="10-K"):
-        """Return the requested 10-K or 10-Q filing and offload its full text to an artifact file."""
         if form not in ("10-K", "10-Q"):
             raise ValueError("Use 10-K or 10-Q.")
-        filing, text = self.sec.filing(self.company(ticker), form)
+        filing, text = (
+            demo.filing(ticker, form)
+            if self.settings.mode == "demo"
+            else self.sec.filing(self.company(ticker), form)
+        )
         filing.artifact = self.offload(text, ".txt")
         return filing
 
     def macro(self, name):
-        """Return the requested macroeconomic series from the FRED API."""
+        if self.settings.mode == "demo":
+            return {
+                "series": name,
+                "observations": [],
+                "note": "Macro is unavailable in demo mode.",
+            }
         return FredClient(CachedHttp(self.cache), self.settings.fred_api_key).series(name)
 
-    def offload(self, data, suffix=".json"):
-        """Write text or JSON data to an artifact file and return the generated file name."""
+    def offload(self, data, suffix=".json") -> str:
         path = self.settings.data_dir / "artifacts" / f"{uuid.uuid4().hex}{suffix}"
         path.write_text(
             data if isinstance(data, str) else json.dumps(data, indent=2), encoding="utf-8"
         )
+        return path.name
 
-    def read_artifact(self, artifact: str, offset: int=0, limit: int = 12000) -> dict:
-        """Read a bounded portion of an artifact file while ensuring the path stays inside the artifact directory."""
+    def read_artifact(self, artifact: str, offset: int = 0, limit: int = 12000) -> dict:
         root = (self.settings.data_dir / "artifacts").resolve()
         path = (root / artifact).resolve()
-        if not path.is_relative_to(root) or path=="root":
+        if not path.is_relative_to(root) or path == root:
             raise ValueError("Artifact path must stay within the research directory.")
         text = path.read_text(encoding="utf-8")
         offset = max(0, offset)
@@ -86,11 +93,30 @@ class FinanceService:
             "artifact": artifact,
             "offset": offset,
             "total_characters": len(text),
-            "text": text[offset: offset + limit],
+            "text": text[offset : offset + limit],
             "has_more": offset + limit < len(text),
         }
 
     def snapshot(self, ticker):
-        """Return the latest market-capitalization snapshot for the requested ticker Yahoo Finance data."""
+        from datetime import UTC, datetime
+
+        from finsight.models.schemas import MarketSnapshot, Source
+
         ticker = Company.valid_ticker(ticker)
-        return YahooMarketProvider(self.cache, self.settings.data_dir / "cache" / "yahoo").snapshot(ticker)
+        if self.settings.mode == "demo":
+            return MarketSnapshot(
+                ticker=ticker,
+                market_cap=1_500_000_000_000,
+                currency="USD",
+                quote_time=datetime(2026, 2, 2, tzinfo=UTC),
+                demo=True,
+                source=Source(
+                    id=f"demo:{ticker}:snapshot",
+                    url="demo://synthetic/snapshot",
+                    label="SYNTHETIC market capitalization",
+                    unit="USD",
+                ),
+            )
+        return YahooMarketProvider(self.cache, self.settings.data_dir / "cache" / "yahoo").snapshot(
+            ticker
+        )

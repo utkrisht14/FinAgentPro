@@ -1,30 +1,256 @@
 # FinAgentPro
 
-FinAgentPro is a Python toolkit for researching US public companies. Its finance tools connect a stock ticker to SEC filings, annual financial statements and historical market prices. A Model Context Protocol (MCP) server exposes the calculations to research clients.
+**A financial research workspace with deterministic analytics, source provenance, and specialist AI agents.**
 
-## Research tools
+FinAgentPro runs FinSight, a Streamlit app for researching public companies. Look up a ticker to review annual financials, historical prices and filing excerpts, or compare two companies side by side. Start with the offline demo to explore the workflow. Live mode connects to external data sources and uses specialist AI agents to interpret the results.
 
-| Tool | What it provides |
-| --- | --- |
-| `get_company_info` | Company metadata and the SEC identifier (CIK) for a US ticker |
-| `get_fundamentals` | Three to five annual periods of financial metrics, including revenue growth and free cash flow, with source references |
-| `get_market_analysis` | Historical returns, volatility and drawdown, plus valuation metrics when the inputs are available |
+> Demo mode uses **synthetic financial data, synthetic prices and synthetic filing excerpts**. Company names are illustrative. Demo narratives are deterministic templates, not LLM reasoning.
 
-For example, a research client can call `get_company_info` with `{"ticker": "MSFT"}` to identify the company, then call `get_fundamentals` with `{"ticker": "MSFT", "years": 5}` to examine its annual results.
+## Start with uv
 
-## Set up the Python environment
+Install Git and [uv](https://docs.astral.sh/uv/). The repository pins Python 3.12. From a new terminal, clone the project and start the dashboard.
 
-Install [uv](https://docs.astral.sh/uv/) and run the following commands. The project requires Python 3.13 or newer.
-
-```sh
+```powershell
 git clone https://github.com/utkrisht14/FinAgentPro.git
 cd FinAgentPro
-uv sync --locked --python 3.13
+uv sync --locked
+uv run --locked streamlit run app.py
 ```
 
-## Source guide
+Open the [local dashboard](http://127.0.0.1:8501), keep **Demo · offline** selected, enter `MSFT` and click **Run research →**. Open **Financials** to inspect the annual results, then **Comparison** to compare Microsoft with `GOOGL`. Demo mode runs without an `.env` file, API keys or a model server.
 
-- [Data providers](finsight/data/) retrieve SEC filings, Yahoo Finance market data and FRED economic series.
-- [Financial calculations](finsight/tools/calculations.py) define how the project computes growth, cash flow, ratios and market metrics.
-- [Data models](finsight/models/schemas.py) define the structures used for company records, financial data and research outputs.
-- [MCP tools](finsight/mcp/finance_server.py) define the calls available to a research client.
+On Windows, the included launcher keeps both uv's cache and managed Python installation in this project, which also works in restricted workspaces:
+
+```powershell
+.\start.ps1
+```
+
+Equivalent manual setup:
+
+```powershell
+$env:UV_CACHE_DIR = "$PWD/.uv-cache"
+$env:UV_PYTHON_INSTALL_DIR = "$PWD/.python"
+uv sync --locked
+uv run streamlit run app.py
+```
+
+Other commands:
+
+```powershell
+uv run finsight MSFT --mode demo
+uv run finsight MSFT --mode demo --json
+uv run finsight MSFT --mode demo --compare GOOGL
+uv run finsight MSFT --question "Explain free cash flow and debt"
+uv run finsight --resume <run-id>
+uv run finsight-mcp
+uv run pytest -q
+uv run ruff check finsight tests app.py
+uv run ruff format --check finsight tests app.py
+```
+
+The MCP command serves the stdio protocol; it waits for a client rather than opening a webpage.
+
+## Live configuration
+
+Edit your local `.env` and fill in the empty quoted placeholders. If it does not exist, copy `.env.example` to `.env` first. Never commit `.env`; it is excluded from Git and Docker images. Restart the app after changing settings.
+
+| Variable | Purpose |
+|---|---|
+| `FINSIGHT_MODE` | `demo` (default) or `live`; selectable in the UI |
+| `FINSIGHT_DATA_DIR` | Local data directory; defaults to `runtime` |
+| `SEC_USER_AGENT` | Your application name and real contact email, required by the SEC adapter |
+| `LLM_PROVIDER` | `ollama` or `openai` |
+| `LLM_MODEL` | A model with tool calling and structured output support |
+| `OPENAI_API_KEY` | OpenAI API key for live research and chat |
+| `LLM_API_KEY` | Legacy fallback when `OPENAI_API_KEY` is empty; normally leave blank |
+| `OLLAMA_BASE_URL` | Local Ollama endpoint, default `http://localhost:11434` |
+| `FRED_API_KEY` | Optional key for macro series |
+| `APP_ENV` | Environment label |
+
+The supplied environment template selects OpenAI with `gpt-4.1-mini` and keeps demo mode enabled so blank credentials do not prevent startup. For live OpenAI research, fill in `OPENAI_API_KEY` and `SEC_USER_AGENT`, then select Live in the UI or set `FINSIGHT_MODE=live`. `OPENAI_API_KEY` takes precedence over the legacy `LLM_API_KEY` when both are populated. Each setting can also be supplied through the process environment, which overrides its value in `.env`.
+
+For a local model, set `LLM_PROVIDER=ollama` and `LLM_MODEL=qwen3:8b`; it must already be installed in Ollama. Start Ollama and use `ollama pull qwen3:8b` if appropriate for your machine. Model quality and tool-calling reliability vary. Choose another tool-capable model through `LLM_MODEL` without changing financial logic.
+
+Example `.env`:
+
+```dotenv
+FINSIGHT_MODE=live
+SEC_USER_AGENT=FinSight YourName your-real-contact@example.com
+LLM_PROVIDER=ollama
+LLM_MODEL=qwen3:8b
+```
+
+For a hosted model, set `LLM_PROVIDER=openai`, your chosen `LLM_MODEL`, and `OPENAI_API_KEY`. The Yahoo Finance adapter needs no API key. SEC uses your application name and real contact email in `SEC_USER_AGENT`, not an API key. `FRED_API_KEY` is optional and only enables macro series. FinSight does not require a paid model. Live provider/LLM credentials are not bundled, and a live end-to-end research result has not been verified with a real model in this build.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI[Streamlit controls, dashboard and chat] --> WF[Checkpointed LangGraph research workflow]
+    WF --> MCP[MCP client / stdio Finance server]
+    MCP --> SEC[SEC submissions, facts and filing HTML]
+    MCP --> YF[Replaceable Yahoo market adapter]
+    MCP --> FRED[Optional FRED adapter]
+    MCP --> CALC[Validated deterministic Python analytics]
+    WF --> MGR[Live Research Manager / Deep Agent]
+    MGR --> F[Fundamental specialist]
+    MGR --> M[Market specialist]
+    MGR --> R[Filing / risk specialist]
+    F & M & R --> MCP
+    MGR --> S[Synthesis specialist]
+    S --> REPORT[Typed cited research report]
+    REPORT --> UI
+    UI --> HITL[Approval interrupt / resume]
+    HITL --> MEMORY[SQLite watchlist, preferences and saved reports]
+    MGR --> BACKENDS[Composite: State + Store + Filesystem]
+```
+
+A small deterministic outer workflow retrieves and validates evidence before interpretation. The manager is responsible for an AI research plan, delegation and synthesis; it does not retrieve everything itself. At least the requested specialist delegations plus synthesis must be recorded before the application accepts the manager's structured narrative. Missing/failed evidence remains visible in partial reports.
+
+### Agents and tools
+
+- **Research Manager:** planning through `write_todos`, delegation through `task`, citation validation and structured synthesis.
+- **Fundamental Analyst:** annual growth, profitability, cash generation and borrowings; uses calculated outputs.
+- **Market Analyst:** historical returns, volatility, drawdown and fiscal-year valuation multiples from validated inputs.
+- **Filing / Risk Analyst:** source facts versus interpretations from 10-K or 10-Q sections.
+- **Synthesis Analyst:** merges specialist findings and preserves missing evidence and disagreement.
+
+The MCP server exposes `get_company_info`, `get_company_filings`, `get_fundamentals`, `get_market_analysis`, `get_filing_evidence`, `read_research_artifact`, `get_macro_series` and `calculate_financial_metrics`. Both offline runs and live runs use a real MCP subprocess. Tools have typed arguments and validated result boundaries. LangChain MCP adapters supply the same tools to the specialists.
+
+### Skills, state and memory
+
+Domain instructions live under `finsight/skills/*/SKILL.md`. Deep Agents discovers skill metadata and reads the relevant skill on demand. Separate files cover fundamentals, valuation, filing analysis, risk analysis and financial reporting.
+
+| Storage | What belongs there | Lifetime |
+|---|---|---|
+| LangGraph state / `StateBackend` | Current request, plan, outputs, temporary `/research/` notes, offloaded tool messages | One research/chat thread, recovered via checkpoints |
+| SQLite application memory | Approved watchlist, preferences and saved research reports | Across threads |
+| `StoreBackend` at `/memories/` | Approved profile projected into the persistent SQLite LangGraph store | Across threads |
+| `FilesystemBackend` at `/artifacts/` | Full financial datasets, daily prices and filing text | Local artifacts |
+| `FilesystemBackend` at `/reports/` | Approved Markdown report exports | Until an approved deletion |
+| `FilesystemBackend` at `/skills/` | Packaged domain instructions | Read-only to agents |
+
+`CompositeBackend` routes those paths. Persistent routes deny agent filesystem writes; `/research/` remains writable scratch space. SQLite memory is authoritative, and the StoreBackend profile is a projection of approved preferences/watchlist. The app is single-user; it is not an authenticated multi-tenant service.
+
+### Offloading and summarization
+
+**Offloading** stores large facts, price series and full filings outside conversation messages. The manager gets a compact evidence index and artifact references; specialists read bounded slices or calculated outputs. Deep Agents also supports automatic tool-result offloading into state.
+
+**Summarization** compresses older conversation messages while preserving recent context. Live manager/chat use LangChain `SummarizationMiddleware` at 40 messages, keeping the latest 12. An offline test exercises the actual middleware with a scripted summarizer. Demo chat does not claim to summarize or reason like an LLM.
+
+### HITL and recovery
+
+Watchlist changes, preference saves, report saves/overwrites and report deletion go through a separate LangGraph approval graph:
+
+1. Store an interrupt containing the exact proposed action.
+2. Display a concrete review in the UI.
+3. Resume with an explicit boolean approval or rejection.
+4. Apply approved effects once, keyed by action ID.
+
+Pending approvals survive app restarts. Rejection performs no business-data mutation. Checkpoints and cache writes are automatic recovery state and do not mean the user approved a report save. File exports are regenerated from authoritative SQLite records; replay repairs a disk-write failure without duplicating the action.
+
+Research checkpoints persist after each completed node. Library → Resume a checkpoint reopens completed research or continues unfinished stages without repeating successful SEC retrieval. Select the original data mode for unfinished runs. In-progress LLM interpretation has a separate checkpoint database; retries may still repeat an individual external tool call, so read-only tools are cached.
+
+## Financial correctness and data sources
+
+- SEC company facts are normalized by **actual start/end dates**, not filing `fy` labels. Only annual USD durations of 330–380 days from 10-K/10-K/A are selected.
+- Latest-filed restated comparatives take precedence. Quarterly facts are not silently included.
+- Facts retain original tag, accession, filing date, period, unit and source URL. Missing values remain `None`.
+- Growth requires a positive prior value. CAGR uses elapsed calendar time. ROA/ROE use average beginning/end balances. Annual gaps suppress year-over-year and average-balance metrics.
+- FCF = operating cash flow − positive capital expenditure. Missing capex is not treated as zero.
+- Borrowings currently include current and noncurrent portions of long-term debt. Commercial paper, leases and other short-term facilities may be excluded; coverage warnings are explicit.
+- Valuation uses provider-reported USD market capitalization divided by the latest available annual SEC net income, revenue, equity or FCF. These are explicitly **fiscal-year multiples, not TTM**. Quote timestamps and fiscal periods remain visible. Missing timestamps, non-USD currency, nonpositive denominators and financial values filed after quote time suppress calculations. Provider share-count timing is not independently verified.
+- Diluted EPS is retained when available, with `USD/shares` provenance. Other monetary totals are USD.
+- Market returns use adjusted close and trading dates near the calendar anniversary. Volatility uses sample standard deviation of daily log returns × √252. Drawdown uses the running price peak.
+- Filing section extraction is heuristic. Section names, extraction failures and truncated excerpts are disclosed; full text is offloaded.
+- FRED provides optional FEDFUNDS, DGS10 and CPIAUCSL. CPI is shown as an index, not mislabeled as an inflation rate.
+- JSON cache keys include endpoint/parameters/date range; TTL and corruption handling prevent stale or malformed entries from silently acting as valid new responses. SEC requests use throttling and bounded retries.
+
+Primary technical references: [SEC data APIs](https://www.sec.gov/search-filings/edgar-application-programming-interfaces), [Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview), [backends](https://docs.langchain.com/oss/python/deepagents/backends), [LangChain MCP](https://docs.langchain.com/oss/python/langchain/mcp), [yfinance](https://ranaroussi.github.io/yfinance/), [FRED API](https://fred.stlouisfed.org/docs/api/fred/).
+
+## Dashboard
+
+The workspace includes Overview, Financials, Market & Valuation, Filing Risks, Research Chat, Agent Activity, Sources, Library and Comparison. Reports export as Markdown or JSON; the financial table also exports CSV. Screenshots of the running demo are in `docs/screenshots/`.
+
+![FinSight synthetic demo](docs/screenshots/demo-overview.png)
+
+Example prompts:
+
+- “Analyse Microsoft for long-term investment; focus on growth, FCF and major risks.”
+- “Explain the five-year operating margin trend.”
+- “What risks are mentioned in the latest 10-K?”
+- “Inspect the latest 10-Q risk factors.” (select Risk and include `10-Q` in the request)
+- Follow-up: “How is free cash flow calculated?”
+- Follow-up: “Compare this with Google.”
+- “Add MSFT to my watchlist.” or “Save this report.” (opens approval review)
+
+Live chat uses saved report evidence and bounded artifact reads. Explicit peer comparisons launch a new peer research run, then align annual periods. The Comparison tab also supports direct peer-ticker entry and Markdown/JSON export. It chooses the latest common reporting year, displays each fiscal end date, flags different calendars and suppresses financial comparisons with year ends more than six months apart. It does not rank one company as universally better.
+
+Explicit watchlist/report-save chat commands produce approval proposals; questions and negated commands do not. Other requests needing a newer filing or unavailable calculation are directed to a new research run. Demo explanatory chat remains a transparent deterministic template.
+
+## Verification
+
+The offline pytest suite includes:
+
+- Arithmetic edge cases, missing fields, annual-period and price validation.
+- SEC restatement handling and provenance.
+- HTTP caching/error behavior and corrupted cache handling.
+- Real MCP stdio connections and typed tools.
+- Real Deep Agent planning/delegation with a scripted chat model and MCP tools.
+- Structured output and rejection of invented citation IDs.
+- StoreBackend persistence, filesystem path confinement and write policy.
+- HITL rejection/approval, restart recovery and idempotent export repair.
+- Resume after an intermediate research checkpoint without refetching completed evidence.
+- Conversation summarization preserving recent messages.
+- Valuation denominator/currency/look-ahead guards, fiscal comparison and contextual peer requests.
+- Streamlit research, approval and full peer-comparison flows using `AppTest`.
+
+These tests verify engineering behavior, not the quality of a particular LLM's financial interpretation. Run real-provider checks only with your own configuration. CI runs the offline suite and Ruff on Windows and Linux.
+
+## Docker
+
+```powershell
+docker compose up --build
+```
+
+The container uses uv's locked dependencies, runs as a non-root user, binds to localhost through Compose and retains SQLite/cache/artifacts in a named volume. Ollama on the host is reachable through `host.docker.internal`. `.env` is excluded from the image; Compose passes selected variables at runtime.
+
+Docker files are included. The local Docker engine was unavailable during this build, so the image has not been build/run verified here.
+
+## Project layout
+
+```text
+app.py                     Streamlit entry point
+finsight/
+  agents/                  Model adapters, manager, specialist contracts, follow-up chat
+  backends/                Composite routes and write permissions
+  data/                    SEC/market/FRED adapters, normalization, cache and demo fixtures
+  mcp/                     Finance server and client
+  memory/                  Preferences, watchlist, report persistence
+  models/                  Pydantic contracts
+  reports/                 Markdown generation
+  skills/                  Progressive domain instructions
+  tools/                   Deterministic calculations
+  workflows/               Research, comparison and approval workflows
+  runtime.py               Checkpointer/store lifecycles
+  ui.py                    Dashboard presentation
+  config.py                Environment configuration
+runtime/                   Ignored local databases, cache, artifacts and exports
+tests/                     Offline tests
+docs/                      Architecture and implementation status
+```
+
+## Limits and future extensions
+
+The required local workflow is implemented. The following are limitations or explicitly later/optional work:
+
+- Historical point-in-time valuation, ROIC, comprehensive bank-specific ratios and custom XBRL tags need additional mappings. Current fiscal-year multiples and diluted EPS are implemented. Unavailable values are disclosed, never invented.
+- Filing parsing is heuristic, not a comprehensive SEC document parser. A cited finding can still be a mistaken LLM interpretation; citation-ID validation alone does not prove entailment.
+- Dynamic subagents and PDF exports are optional later extensions. Peer comparison and explicit comparison requests from chat are implemented.
+- Cache freshness is based on TTL; historical restatement and market-provider adjustment policies can change values. Sparse/missing trading days can affect volatility.
+- No live SEC/market/FRED/model result has been certified by this offline suite. Provider availability and rate limits can vary.
+- Authentication, multi-user isolation and cloud deployment are not part of this local MVP. Do not expose it publicly as-is.
+
+For later GCP deployment: build in Artifact Registry, serve through Cloud Run, keep secrets in Secret Manager, place artifacts in Cloud Storage, and migrate durable stores/checkpoints to Cloud SQL/PostgreSQL before using multiple instances. No cloud resources have been created.
+
+This application is for research and education. It does not execute trades or provide guaranteed investment advice.

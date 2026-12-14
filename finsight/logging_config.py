@@ -1,9 +1,9 @@
 import json
 import logging
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 
 
-class JSONFormatter(logging.Formatter):
+class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         return json.dumps(
             {
@@ -14,7 +14,8 @@ class JSONFormatter(logging.Formatter):
             }
         )
 
+
 def configure_logging() -> None:
     handler = logging.StreamHandler()
-    handler.setFormatter(JSONFormatter())
+    handler.setFormatter(JsonFormatter())
     logging.basicConfig(level=logging.INFO, handlers=[handler])
