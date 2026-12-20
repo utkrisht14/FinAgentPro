@@ -8,10 +8,12 @@ from pathlib import Path
 from pydantic import Field
 
 from finsight.models.schemas import Company, Model, ResearchReport
+from finsight.models.thesis import Evidence, JournalEntry, Thesis
+from finsight.tools.thesis import evidence_from
 
 
 class Preferences(Model):
-    years: int = Field(default=5, ge=3, le=5)
+    years: int = Field(default=5, ge=3, le=10)
     horizon: str = "long_term"
     priority_metrics: list[str] = Field(
         default_factory=lambda: ["free_cash_flow", "debt", "revenue_growth"]
@@ -32,6 +34,9 @@ class MemoryManager:
                 CREATE TABLE IF NOT EXISTS actions (id TEXT PRIMARY KEY, body TEXT);
                 CREATE TABLE IF NOT EXISTS managed_exports (name TEXT PRIMARY KEY);
                 CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, ticker TEXT, status TEXT, updated TEXT);
+                CREATE TABLE IF NOT EXISTS theses (ticker TEXT, demo INTEGER, body TEXT, PRIMARY KEY (ticker, demo));
+                CREATE TABLE IF NOT EXISTS journal (id TEXT PRIMARY KEY, ticker TEXT, demo INTEGER, body TEXT);
+                CREATE TABLE IF NOT EXISTS evidence (ticker TEXT, demo INTEGER, metric TEXT, body TEXT, PRIMARY KEY (ticker, demo, metric));
             """)
 
     @contextmanager
@@ -82,6 +87,36 @@ class MemoryManager:
                 )
             ]
 
+    def theses(self, demo: bool) -> list[Thesis]:
+        """Demo and live notes never mix."""
+        with self.connect() as db:
+            rows = db.execute("SELECT body FROM theses WHERE demo=? ORDER BY ticker", (demo,))
+            return [Thesis.model_validate_json(r[0]) for r in rows]
+
+    def journal(self, ticker: str, demo: bool) -> list[JournalEntry]:
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT body FROM journal WHERE ticker=? AND demo=? ORDER BY rowid DESC",
+                (ticker, demo),
+            )
+            return [JournalEntry.model_validate_json(r[0]) for r in rows]
+
+    def evidence(self, ticker: str, demo: bool) -> dict[str, Evidence]:
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT metric,body FROM evidence WHERE ticker=? AND demo=?", (ticker, demo)
+            )
+            return {r[0]: Evidence.model_validate_json(r[1]) for r in rows}
+
+    def record_evidence(self, report: ResearchReport):
+        """Automatic, like run tracking: the latest figures that conditions are checked on."""
+        rows = [
+            (report.company.ticker, report.demo, metric, item.model_dump_json())
+            for metric, item in evidence_from(report).items()
+        ]
+        with self.connect() as db:
+            db.executemany("INSERT OR REPLACE INTO evidence VALUES (?,?,?,?)", rows)
+
     def apply_approved(self, action_id: str, action: dict) -> str:
         """Called only by the post-interrupt workflow node; effects are replay-safe by action id."""
         with self.connect() as db:
@@ -120,6 +155,31 @@ class MemoryManager:
             )
         elif kind == "delete_report":
             db.execute("DELETE FROM reports WHERE id=?", (action["run_id"],))
+        elif kind == "save_thesis":
+            thesis = Thesis.model_validate(action["thesis"])
+            db.execute(
+                "INSERT OR REPLACE INTO theses VALUES (?,?,?)",
+                (thesis.ticker, thesis.demo, thesis.model_dump_json()),
+            )
+        elif kind == "delete_thesis":
+            db.execute(
+                "DELETE FROM theses WHERE ticker=? AND demo=?", (action["ticker"], action["demo"])
+            )
+        elif kind == "add_journal_entry":
+            entry = JournalEntry.model_validate(action["entry"])
+            key = (entry.corrects, entry.ticker, entry.demo)
+            if (
+                entry.corrects
+                and not db.execute(
+                    "SELECT 1 FROM journal WHERE id=? AND ticker=? AND demo=?", key
+                ).fetchone()
+            ):
+                raise ValueError("The entry being corrected was not found.")
+            # Plain INSERT: an existing entry is never overwritten.
+            db.execute(
+                "INSERT INTO journal VALUES (?,?,?,?)",
+                (entry.id, entry.ticker, entry.demo, entry.model_dump_json()),
+            )
         else:
             raise ValueError("Unknown persistence action.")
         result = f"Approved action completed: {kind}"

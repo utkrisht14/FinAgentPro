@@ -358,7 +358,7 @@ class ResearchRequest(Model):
 
     Args:
         ticker: Stock symbol, normalized using Company.valid_ticker.
-        years: Requested history length, from 3 through 5 years; defaults to 5.
+        years: Requested history length, from 3 through 10 years; defaults to 5.
         focus: Nonempty list of fundamentals, market, risk, or macro topics.
             Defaults to fundamentals, market, and risk.
         question: User's research question; defaults to a request for long-term
@@ -366,7 +366,7 @@ class ResearchRequest(Model):
     """
 
     ticker: str
-    years: int = Field(default=5, ge=3, le=5)
+    years: int = Field(default=5, ge=3, le=10)
     focus: list[Literal["fundamentals", "market", "risk", "macro"]] = Field(
         default_factory=lambda: ["fundamentals", "market", "risk"], min_length=1
     )
@@ -389,6 +389,72 @@ class ResearchRequest(Model):
         return Company.valid_ticker(value)
 
 
+class ScoreCheck(Model):
+    """Record one scorecard rule, its outcome, and the figures behind it.
+
+    Args:
+        name: Short name of the check.
+        status: good, watch, poor, or unavailable when inputs are missing.
+        detail: The measured result in words.
+        rule: Thresholds used to reach the status.
+        source_ids: Sources for the figures used; empty when unavailable.
+    """
+
+    name: str
+    status: Literal["good", "watch", "poor", "unavailable"]
+    detail: str
+    rule: str
+    source_ids: list[str] = Field(default_factory=list)
+
+
+class ScoreArea(Model):
+    """Summarize the checks for one aspect of business quality.
+
+    Args:
+        name: Area name, such as Growth.
+        rating: Area rating derived only from the checks that had data.
+        checks: Every check in the area, including unavailable ones.
+    """
+
+    name: str
+    rating: Literal["Strong", "Mixed", "Weak", "Not enough data"]
+    checks: list[ScoreCheck]
+
+
+class RedFlag(Model):
+    """Describe a warning sign found in the annual figures.
+
+    Args:
+        name: Short name of the warning sign.
+        detail: The figures that triggered it.
+        source_ids: Sources for those figures; defaults to an empty list.
+    """
+
+    name: str
+    detail: str
+    source_ids: list[str] = Field(default_factory=list)
+
+
+class Scorecard(Model):
+    """Collect business quality ratings; there is deliberately no overall score.
+
+    Args:
+        unavailable_reason: Why the company was not rated, or None (the default).
+        first_period: Earliest annual period considered; defaults to None.
+        last_period: Latest annual period considered; defaults to None.
+        areas: Ratings by area; defaults to an empty list.
+        red_flags: Warning signs found; defaults to an empty list.
+        unchecked_flags: Warning signs that could not be tested for lack of data.
+    """
+
+    unavailable_reason: str | None = None
+    first_period: str | None = None
+    last_period: str | None = None
+    areas: list[ScoreArea] = Field(default_factory=list)
+    red_flags: list[RedFlag] = Field(default_factory=list)
+    unchecked_flags: list[str] = Field(default_factory=list)
+
+
 class ResearchReport(Model):
     """Combine a research run's request, evidence, analysis, and execution details.
 
@@ -409,6 +475,7 @@ class ResearchReport(Model):
         activity: Execution event dictionaries for the activity view; defaults to empty.
         plan: Research plan steps; defaults to an empty list.
         macro: Optional macroeconomic research results; defaults to an empty dictionary.
+        scorecard: Rule-based business quality ratings, or None if absent (the default).
     """
 
     run_id: str
@@ -446,6 +513,7 @@ class ResearchReport(Model):
     activity: list[dict] = Field(default_factory=list)
     plan: list[str] = Field(default_factory=list)
     macro: dict = Field(default_factory=dict)
+    scorecard: Scorecard | None = None
 
 
 class MarketSnapshot(Model):

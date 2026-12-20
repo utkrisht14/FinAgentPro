@@ -60,6 +60,7 @@ async def research(
                 "partial" if any(a["status"] == "failed" for a in report.activity) else "complete"
             )
             memory.track_run(run_id, ticker, status)
+            memory.record_evidence(report)
             return report
         except Exception:
             memory.track_run(run_id, ticker, "interrupted")

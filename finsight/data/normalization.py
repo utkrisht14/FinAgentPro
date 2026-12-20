@@ -9,6 +9,10 @@ from finsight.models.schemas import AnnualPeriod, Company, FinancialDataset, Sou
 
 TAGS = {
     "eps_diluted": ["EarningsPerShareDiluted"],
+    "diluted_shares": [
+        "WeightedAverageNumberOfDilutedSharesOutstanding",
+        "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+    ],
     "revenue": [
         "RevenueFromContractWithCustomerExcludingAssessedTax",
         "Revenues",
@@ -19,6 +23,12 @@ TAGS = {
     "cost_of_revenue": ["CostOfRevenue", "CostOfGoodsAndServicesSold"],
     "gross_profit": ["GrossProfit"],
     "operating_income": ["OperatingIncomeLoss"],
+    "interest_expense": [
+        "InterestExpense",
+        "InterestExpenseNonoperating",
+        "InterestExpenseDebt",
+        "InterestAndDebtExpense",
+    ],
     "net_income": ["NetIncomeLoss", "ProfitLoss"],
     "cash": ["CashAndCashEquivalentsAtCarryingValue"],
     "current_assets": ["AssetsCurrent"],
@@ -45,6 +55,10 @@ INSTANT = {
     "short_term_debt",
     "long_term_debt",
 }
+
+UNITS = {"eps_diluted": "USD/shares", "diluted_shares": "shares"}
+# Common split ratios; their inverses cover reverse splits.
+SPLIT_RATIOS = (1.25, 1.5, 2.5, *range(2, 51))
 
 
 @dataclass(frozen=True)
@@ -75,9 +89,9 @@ def _unit_for_field(field: str) -> str:
         field: Metric key from TAGS.
 
     Returns:
-        USD/shares for diluted EPS; USD for all other supported metrics.
+        USD/shares for diluted EPS, shares for share counts, otherwise USD.
     """
-    return "USD/shares" if field == "eps_diluted" else "USD"
+    return UNITS.get(field, "USD")
 
 
 def _parse_candidate(field: str, tag: str, rank: int, item: dict) -> _FactCandidate | None:
@@ -183,6 +197,52 @@ def _select_period_candidate(
     return max(eligible, key=lambda row: (row.item.get("filed", ""), -row.rank), default=None)
 
 
+def _split_ratio(value: float) -> float | None:
+    """Match a restatement to the closest common split within 3%, or return None."""
+    options = [split for ratio in SPLIT_RATIOS for split in (ratio, 1 / ratio)]
+    closest = min(options, key=lambda split: abs(value / split - 1))
+    return closest if abs(value / closest - 1) <= 0.03 else None
+
+
+def _detect_splits(rows: list[_FactCandidate]) -> list[tuple[str, float]]:
+    """Infer stock splits from share counts restated by later filings.
+
+    Args:
+        rows: Diluted share-count candidates across all filings.
+
+    Returns:
+        Pairs of the first filing date reflecting a split and its ratio. Filings
+        restate only a few prior years, so older facts still need this ratio.
+    """
+    by_period = {}
+    for row in rows:
+        if row.value > 0 and row.item.get("filed"):
+            by_period.setdefault((row.tag, row.start, row.end), []).append(row)
+    found = []
+    for group in by_period.values():
+        group.sort(key=lambda row: row.item["filed"])
+        for old, new in zip(group, group[1:], strict=False):
+            ratio = _split_ratio(new.value / old.value)
+            if ratio is not None and old.item["filed"] < new.item["filed"]:
+                found.append((new.item["filed"], old.item["filed"], ratio))
+    splits = []
+    for filed, previous, ratio in sorted(found):
+        # Several periods reveal the same split; their filing intervals overlap.
+        if splits and previous < splits[-1][0] and ratio == splits[-1][1]:
+            continue
+        splits.append((filed, ratio))
+    return splits
+
+
+def _split_factor(candidate: _FactCandidate, splits: list[tuple[str, float]]) -> float:
+    """Combine the splits first reflected after this fact was filed."""
+    factor = 1.0
+    for filed, ratio in splits:
+        if candidate.item.get("filed", "") < filed:
+            factor *= ratio
+    return factor
+
+
 def _build_source(
     company: Company, field: str, candidate: _FactCandidate, start: date, end: date
 ) -> Source:
@@ -218,7 +278,11 @@ def _build_source(
 
 
 def _build_period(
-    company: Company, candidates: dict[str, list[_FactCandidate]], start: date, end: date
+    company: Company,
+    candidates: dict[str, list[_FactCandidate]],
+    start: date,
+    end: date,
+    splits: list[tuple[str, float]],
 ) -> AnnualPeriod:
     """Assemble normalized values and sources for a single annual period.
 
@@ -227,6 +291,7 @@ def _build_period(
         candidates: Supported metric candidates from _collect_candidates.
         start: Selected annual period start.
         end: Selected annual period end.
+        splits: Inferred stock splits used to restate older per-share figures.
 
     Returns:
         A validated period containing every supported metric. Missing values
@@ -238,6 +303,10 @@ def _build_period(
         values[field] = candidate.value if candidate is not None else None
         if candidate is not None:
             sources[field] = _build_source(company, field, candidate, start, end)
+            factor = _split_factor(candidate, splits) if field in UNITS else 1
+            if factor != 1:
+                values[field] *= factor if field == "diluted_shares" else 1 / factor
+                sources[field].label += f" · split-adjusted ×{factor:g} from the filed figure"
     return AnnualPeriod(start=start, end=end, values=values, sources=sources)
 
 
@@ -293,7 +362,7 @@ def normalize_facts(company: Company, payload: dict, years: int = 5) -> Financia
         company: Resolved company identity and industry metadata.
         payload: SEC company-facts response containing the facts/us-gaap namespace.
         years: Number of latest annual periods requested; defaults to 5. Callers
-            should supply a positive count (research requests restrict it to 3–5).
+            should supply a positive count (research requests restrict it to 3–10).
 
     Returns:
         Chronological annual periods with normalized values, source provenance,
@@ -307,6 +376,11 @@ def normalize_facts(company: Company, payload: dict, years: int = 5) -> Financia
     facts = payload.get("facts", {}).get("us-gaap", {})
     candidates = _collect_candidates(facts)
     anchor_field, anchors = _select_annual_anchors(candidates, years)
-    periods = [_build_period(company, candidates, start, end) for start, end in anchors]
+    splits = _detect_splits(candidates["diluted_shares"])
+    periods = [_build_period(company, candidates, start, end, splits) for start, end in anchors]
     warnings = _collect_warnings(company, anchor_field, periods, years)
+    if any("split-adjusted" in s.label for p in periods for s in p.sources.values()):
+        warnings.append(
+            "Older share counts and EPS were adjusted for stock splits inferred from later SEC restatements."
+        )
     return FinancialDataset(company=company, periods=periods, warnings=warnings)

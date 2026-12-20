@@ -17,6 +17,8 @@ This table tracks the local research workflow and its verification.
 | SQLite checkpoint recovery | Implemented and tested | runtime.py, test_checkpointing.py |
 | HITL pause, approve, reject, resume | Implemented and tested | workflows/approvals.py |
 | Watchlist, preferences, saved research | Implemented | memory/manager.py |
+| Business quality scorecard, up to 10 years | Implemented, unit tested | tools/scorecard.py, scorecard_ui.py |
+| Thesis tracker and decision journal | Implemented and tested | tools/thesis.py, models/thesis.py, thesis_ui.py |
 | Streamlit dashboard and follow-up chat | Implemented; UI flow tested | ui.py, test_ui.py |
 | Markdown, JSON, CSV export | Implemented | reports/, ui.py |
 | Docker | Supplied, local daemon unavailable for verification | Dockerfile, compose.yaml |
