@@ -38,9 +38,10 @@ class FilingIndex(Protocol):
         *,
         fiscal_year: int | None = None,
         form: str | None = None,
+        accessions: list[str] | None = None,
         limit: int = BY_MEANING + BY_KEYWORDS,
     ) -> list[Passage]:
-        """The best matching passages of one company, best first."""
+        """The best matching passages of one company, best first; only these filings if given."""
 
 
 class KeywordIndex:
@@ -56,12 +57,23 @@ class KeywordIndex:
         first = passages[0]
         self.filings.setdefault(first.ticker, {})[first.accession] = list(passages)
 
-    def search(self, ticker, query, *, fiscal_year=None, form=None, limit=BY_MEANING + BY_KEYWORDS):
+    def search(
+        self,
+        ticker,
+        query,
+        *,
+        fiscal_year=None,
+        form=None,
+        accessions=None,
+        limit=BY_MEANING + BY_KEYWORDS,
+    ):
         passages = [
             passage
-            for filing in self.filings.get(ticker, {}).values()
+            for accession, filing in self.filings.get(ticker, {}).items()
             for passage in filing
-            if fiscal_year in (None, passage.fiscal_year) and form in (None, passage.form)
+            if fiscal_year in (None, passage.fiscal_year)
+            and form in (None, passage.form)
+            and (accessions is None or accession in accessions)
         ]
         # Standard BM25: rare words count more, and long passages get no advantage.
         counts = [Counter(_words(f"{p.section} {p.text}")) for p in passages]
@@ -144,21 +156,45 @@ class PineconeIndex:
                 return
             time.sleep(1)
 
-    def search(self, ticker, query, *, fiscal_year=None, form=None, limit=BY_MEANING + BY_KEYWORDS):
+    def search(
+        self,
+        ticker,
+        query,
+        *,
+        fiscal_year=None,
+        form=None,
+        accessions=None,
+        limit=BY_MEANING + BY_KEYWORDS,
+    ):
         by_keywords = limit * BY_KEYWORDS // (BY_MEANING + BY_KEYWORDS)
         return self.combined(
-            ticker, query, limit - by_keywords, by_keywords, fiscal_year=fiscal_year, form=form
+            ticker,
+            query,
+            limit - by_keywords,
+            by_keywords,
+            fiscal_year=fiscal_year,
+            form=form,
+            accessions=accessions,
         )
 
-    def combined(self, ticker, query, by_meaning, by_keywords, *, fiscal_year=None, form=None):
+    def combined(
+        self,
+        ticker,
+        query,
+        by_meaning,
+        by_keywords,
+        *,
+        fiscal_year=None,
+        form=None,
+        accessions=None,
+    ):
         """Closest passages by meaning, then the best keyword matches not already among them."""
         (dense,), (sparse,) = self._embed([query], "query")
         conditions = {"kind": "passage", "fiscal_year": fiscal_year, "form": form}
-        options = {
-            "namespace": ticker,
-            "filter": {key: {"$eq": value} for key, value in conditions.items() if value},
-            "include_metadata": True,
-        }
+        where = {key: {"$eq": value} for key, value in conditions.items() if value}
+        if accessions is not None:  # Older filings stay stored but are no longer searched.
+            where["accession"] = {"$in": list(accessions)}
+        options = {"namespace": ticker, "filter": where, "include_metadata": True}
         passages = []
         if by_meaning:
             passages = self._passages(vector=dense, top_k=by_meaning, **options)

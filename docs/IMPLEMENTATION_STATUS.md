@@ -9,6 +9,7 @@ This table tracks the local research workflow and its verification.
 | SEC, market and optional FRED adapters | Implemented, mocked/offline verification | data/ |
 | Filing sections and search passages | Implemented, unit tested | data/filing_text.py |
 | 10-K search in chat (Pinecone or offline keywords) | Implemented, tested offline | search/, agents/chat.py, evals/ |
+| Latest 10-Q in chat search, labelled with its quarter | Implemented, tested offline | search/library.py, search/index.py |
 | Management letters from annual reports (ARS PDFs) in chat search | Implemented, tested offline and on 7 real reports | data/annual_report.py, search/library.py |
 | Deterministic financial analytics | Implemented, unit tested | tools/calculations.py |
 | One Finance MCP server | Implemented, real stdio integration tested | mcp/ |

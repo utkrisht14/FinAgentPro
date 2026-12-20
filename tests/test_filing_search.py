@@ -75,11 +75,15 @@ class FakePinecone:
 
     def query(self, **request):
         self.queries.append(request)
-        wanted = {key: rule["$eq"] for key, rule in request["filter"].items()}
+
+        def passes(metadata, key, rule):
+            value = metadata.get(key)
+            return value in rule["$in"] if "$in" in rule else value == rule["$eq"]
+
         matches = [
             SimpleNamespace(id=i, metadata=v["metadata"])
             for i, v in self.spaces.get(request["namespace"], {}).items()
-            if all(v["metadata"].get(key) == value for key, value in wanted.items())
+            if all(passes(v["metadata"], key, rule) for key, rule in request["filter"].items())
         ]
         return SimpleNamespace(matches=matches[: request["top_k"]])
 
@@ -109,6 +113,8 @@ def test_search_keeps_companies_apart_and_filters_by_year_and_form(index):
     assert [p.accession for p in only_2025] == ["a-25"]
     assert only_2025[0] == passage("supply chain risk last year", accession="a-25", year=2025)
     assert index.search("AAPL", "supply chain risk", form="10-Q") == []
+    current = index.search("AAPL", "supply chain risk", accessions=["a-25"])
+    assert [p.accession for p in current] == ["a-25"]
 
 
 def test_keyword_search_puts_the_best_match_first():
@@ -191,8 +197,9 @@ def test_pinecone_is_used_only_in_live_mode_with_a_key(monkeypatch):
 class FakeSec:
     """Three 10-Ks. Annual reports only when letters are given: {filing year: letter result}."""
 
-    def __init__(self, broken=(), letters=None):
+    def __init__(self, broken=(), letters=None, quarter=None):
         self.broken, self.read_rows, self.letters = broken, [], letters
+        self.quarter = quarter  # Filing date of the latest 10-Q.
 
     def company(self, ticker):
         return Company(ticker=ticker, name="Apple Inc.", cik="0000320193")
@@ -205,6 +212,16 @@ class FakeSec:
                 {"form": "ARS", "filed": f"{y}-12-01", "accession": f"ars-{y}", "url": "https://p"}
                 for y in self.letters
             ][:count]
+        if form == "10-Q" and self.quarter:
+            return [
+                {
+                    "form": "10-Q",
+                    "filed": self.quarter,
+                    "accession": f"q-{self.quarter}",
+                    "period": "2026-12-27",
+                    "url": "https://q",
+                }
+            ]
         return [
             {
                 "form": form,
@@ -590,3 +607,41 @@ async def test_the_10k_fallback_uses_the_newest_10k():
     result = await search(tool, "tariffs", document="annual report")
     assert "10-K for fiscal 2026" in result.content
     assert "10-K for fiscal 2025" not in result.content
+
+
+async def test_the_latest_quarter_is_searchable_with_its_end_date():
+    sec, index, found = FakeSec(quarter="2027-02-01"), KeywordIndex(), {}
+    tool = filing_search_tool(lambda: FilingLibrary(sec, index, "AAPL"), found, [])
+    result = await search(tool, "tariffs", document="10-Q")
+    assert "Latest 10-Q: quarter ending 2026-12-27, filed 2027-02-01." in result.content
+    assert [source["label"] for source in found.values()] == [
+        "10-Q for the quarter ending 2026-12-27 · Full filing"
+    ]
+    assert index.filings["AAPL"]["q-2027-02-01"][0].period == date(2026, 12, 27)
+    assert index.filings["AAPL"]["a-2026"][0].period == date(2026, 9, 30)
+
+
+def test_a_10q_older_than_the_latest_10k_is_left_out():
+    library = FilingLibrary(FakeSec(quarter="2026-08-01"), KeywordIndex(), "AAPL")
+    assert [row["form"] for row in library.missing()] == ["10-K"] * 3
+    assert "No 10-Q was filed after the latest 10-K." in library.coverage()
+
+
+def test_filings_that_are_no_longer_current_are_not_searched():
+    index = KeywordIndex()
+    index.store([passage("tariffs in an old quarter", accession="q-2026-08-01")])
+    library = FilingLibrary(FakeSec(quarter="2027-02-01"), index, "AAPL")
+    for row in library.missing():
+        library.add(row)
+    assert {p.accession for p in library.search("tariffs", document="10-Q")} == {"q-2027-02-01"}
+    assert "q-2026-08-01" not in {p.accession for p in library.search("tariffs old quarter")}
+
+
+def test_pinecone_searches_only_the_current_filings():
+    client = FakePinecone()
+    index = PineconeIndex(client)
+    index.store([passage("phones old", accession="a-25", year=2025)])
+    index.store([passage("phones new", accession="a-26")])
+    client.queries.clear()
+    assert [p.text for p in index.search("AAPL", "phones", accessions=["a-26"])] == ["phones new"]
+    assert client.queries[0]["filter"]["accession"] == {"$in": ["a-26"]}

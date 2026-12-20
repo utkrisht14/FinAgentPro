@@ -124,7 +124,7 @@ The MCP server exposes `get_company_info`, `get_company_filings`, `get_fundament
 
 ### Filing search
 
-In live mode, the research chat can search the company's latest three 10-Ks. The first filing question stores them, which can take a few minutes; later questions reuse them. Every answer links to the 10-K, fiscal year and section it used.
+In live mode, the research chat can search the company's latest three 10-Ks and its latest 10-Q, when that is newer than the latest 10-K. Only these current filings are searched; older ones stay stored but are left out. The first filing question stores them, which can take a few minutes; later questions reuse them. Every answer links to the 10-K, fiscal year and section it used.
 
 With `PINECONE_API_KEY` set, passages are stored in your Pinecone account and searched by meaning, with the best extra keyword matches added. Each company has its own namespace. Only public filing text and the short search phrases the AI writes are sent. The chat AI cannot open your watchlist or preferences, but a phrase can reflect what you type in the chat, so keep private notes out of your questions. Without a key, a simpler keyword search runs on your computer.
 
