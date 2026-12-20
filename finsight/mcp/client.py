@@ -4,12 +4,14 @@ import sys
 from contextlib import asynccontextmanager
 from datetime import timedelta
 
+from langchain_core.tools import ToolException
 from langchain_mcp_adapters.tools import load_mcp_tools
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.shared.exceptions import McpError
 
 from finsight.config import Settings
+from finsight.data.artifacts import artifact_folder, belongs_to
 from finsight.data.http import DataUnavailable
 
 # Longer than any normal step, including retries; a stuck step then fails visibly.
@@ -38,8 +40,22 @@ class FinanceMCP:
             return json.loads(texts[0])
         return [json.loads(text) for text in texts]
 
-    async def agent_tools(self):
-        tools = await load_mcp_tools(self.session)
+    async def agent_tools(self, mode: str, ticker: str):
+        """Tools for the AI, limited to one company and its saved files."""
+        folder = artifact_folder(mode, ticker)
+        company = folder.removeprefix(f"{mode}-")
+
+        async def one_company(request, handler):
+            asked = str(request.args.get("ticker", company)).strip().upper()
+            reference = request.args.get("artifact")
+            if asked != company or (reference is not None and not belongs_to(reference, folder)):
+                raise ToolException(
+                    f"This research covers only {company}. Use ticker {company} and the "
+                    "artifact references supplied with its evidence."
+                )
+            return await handler(request)
+
+        tools = await load_mcp_tools(self.session, tool_interceptors=[one_company])
         for tool in tools:
             # Tell the AI what went wrong so it can correct itself; do not end the run.
             tool.handle_tool_error = True

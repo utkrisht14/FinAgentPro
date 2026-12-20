@@ -10,6 +10,7 @@ from langgraph.store.sqlite.aio import AsyncSqliteStore
 from finsight.agents.models import make_model
 from finsight.agents.specialists import AnalystNotes
 from finsight.backends.factory import build_backend, read_only_persistent_paths
+from finsight.data.artifacts import artifact_folder
 from finsight.models.schemas import ResearchReport
 
 
@@ -52,6 +53,7 @@ async def answer(settings, report: ResearchReport, question: str):
     if report.demo:
         return demo_answer(report, question)
     model = make_model(settings)
+    folder = artifact_folder("live", report.request.ticker)  # Demo reports returned above.
 
     @tool
     def current_research() -> dict:
@@ -66,7 +68,7 @@ async def answer(settings, report: ResearchReport, question: str):
         agent = create_deep_agent(
             model=model,
             tools=[current_research],
-            backend=build_backend(settings.data_dir, store),
+            backend=build_backend(settings.data_dir, store, folder),
             permissions=read_only_persistent_paths(),
             store=store,
             checkpointer=saver,
@@ -79,7 +81,7 @@ async def answer(settings, report: ResearchReport, question: str):
             ],
             system_prompt=f"Answer follow-ups on the saved {report.company.ticker} research. "
             "Call current_research to inspect deterministic metrics and exact source IDs. "
-            "Read offloaded files under /artifacts/ when needed. Do not do financial arithmetic. "
+            f"Read offloaded files under /artifacts/{folder}/ when needed. Do not do financial arithmetic. "
             "Never infer causality from numerical trends alone. All factual statements need "
             "the report's source IDs. Return findings and limitations. If the question needs "
             "another company, newer filings or calculations absent from this report, explain "

@@ -6,15 +6,15 @@ from deepagents.backends import CompositeBackend, FilesystemBackend, StateBacken
 from deepagents.middleware.filesystem import FilesystemPermission
 
 
-def build_backend(data_dir: Path, store):
+def build_backend(data_dir: Path, store, folder: str):
+    """Give the AI the saved files of one company (see artifact_folder), never the others."""
+    files = data_dir / "artifacts" / folder
+    files.mkdir(parents=True, exist_ok=True)
     return CompositeBackend(
         default=StateBackend(),
         routes={
             "/memories/": StoreBackend(store=store, namespace=lambda _: ("finsight", "local")),
-            "/reports/": FilesystemBackend(root_dir=str(data_dir / "reports"), virtual_mode=True),
-            "/artifacts/": FilesystemBackend(
-                root_dir=str(data_dir / "artifacts"), virtual_mode=True
-            ),
+            f"/artifacts/{folder}/": FilesystemBackend(root_dir=str(files), virtual_mode=True),
             "/skills/": FilesystemBackend(
                 root_dir=str(Path(__file__).parents[1] / "skills"), virtual_mode=True
             ),

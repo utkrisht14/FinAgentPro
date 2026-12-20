@@ -8,6 +8,7 @@ from langgraph.graph import END, START, StateGraph
 
 from finsight.agents.models import make_model
 from finsight.agents.research_manager import build_manager, interpret_evidence
+from finsight.data.artifacts import artifact_folder
 from finsight.models.schemas import (
     Company,
     Filing,
@@ -210,9 +211,14 @@ def build_research_graph(
             activity = event(state, "Synthesis", "complete", "Deterministic demo template (no LLM)")
         else:
             try:
-                tools = await mcp.agent_tools()
+                tools = await mcp.agent_tools(settings.mode, request.ticker)
                 manager = build_manager(
-                    make_model(settings), tools, settings.data_dir, store, agent_checkpointer
+                    make_model(settings),
+                    tools,
+                    settings.data_dir,
+                    store,
+                    artifact_folder(settings.mode, request.ticker),
+                    agent_checkpointer,
                 )
                 evidence = {
                     "request": request.model_dump(),

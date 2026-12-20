@@ -102,9 +102,10 @@ async def test_deep_agent_delegates_three_specialists_and_synthesis(tmp_path):
     async with connect_finance(settings) as mcp:
         manager = build_manager(
             ScriptedResearchModel(),
-            await mcp.agent_tools(),
+            await mcp.agent_tools("demo", "MSFT"),
             tmp_path,
             InMemoryStore(),
+            "demo-MSFT",
             InMemorySaver(),
         )
         narrative, activity = await interpret_evidence(

@@ -40,8 +40,8 @@ class ClumsyModel(ScriptedResearchModel):
 @pytest.mark.parametrize(
     ("mistake", "reply"),
     [
-        (("read_research_artifact", {"artifact": "../../secret.txt"}), "must stay within"),
-        (("read_research_artifact", {"artifact": "/artifacts/missing.txt"}), "not found"),
+        (("read_research_artifact", {"artifact": "../../secret.txt"}), "only MSFT"),
+        (("read_research_artifact", {"artifact": "/artifacts/demo-MSFT/missing.txt"}), "not found"),
         (
             ("AnalystNotes", {"findings": [{"text": "x", "kind": "interpretation"}]}),
             "source_ids",
@@ -55,7 +55,12 @@ async def test_research_finishes_after_a_mistake(tmp_path, mistake, reply):
     model = ClumsyModel(calls=[mistake, ("AnalystNotes", NOTES)], replies=[])
     async with connect_finance(settings) as mcp:
         manager = build_manager(
-            model, await mcp.agent_tools(), tmp_path, InMemoryStore(), InMemorySaver()
+            model,
+            await mcp.agent_tools("demo", "MSFT"),
+            tmp_path,
+            InMemoryStore(),
+            "demo-MSFT",
+            InMemorySaver(),
         )
         narrative, _ = await interpret_evidence(
             manager,
@@ -85,7 +90,7 @@ def test_artifact_can_be_read_by_the_path_given_to_the_ai(tmp_path):
     service = FinanceService(
         Settings(FINSIGHT_DATA_DIR=tmp_path, FINSIGHT_MODE="demo", _env_file=None)
     )
-    name = service.offload("filing text", ".txt")
+    name = service.offload("MSFT", "filing text", ".txt")
     assert service.read_artifact(name)["text"] == "filing text"
     assert service.read_artifact(f"/artifacts/{name}")["text"] == "filing text"
     for path in (
