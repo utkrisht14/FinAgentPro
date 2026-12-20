@@ -12,6 +12,7 @@ from langchain_core.tools import tool
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.store.sqlite.aio import AsyncSqliteStore
 
+from finsight.agents.evidence import SpecialistCalls
 from finsight.agents.models import make_model
 from finsight.agents.specialists import AnalystNotes
 from finsight.backends.factory import build_backend, read_only_persistent_paths
@@ -183,9 +184,12 @@ async def answer(settings, report: ResearchReport, question: str, on_status=None
             skills=["/skills/"],
             response_format=ToolStrategy(AnalystNotes),
             middleware=[
+                # Research steps hung until OpenAI was made to enforce the answer format (PR #9).
+                # The chat's final answer hung the same way, so it gets the same rule.
+                SpecialistCalls(),
                 SummarizationMiddleware(
                     model=model, trigger=("messages", 40), keep=("messages", 12)
-                )
+                ),
             ],
             system_prompt=f"Answer follow-ups on the saved {report.company.ticker} research. "
             "Call current_research to inspect deterministic metrics and exact source IDs. "

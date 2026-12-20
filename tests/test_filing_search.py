@@ -13,6 +13,7 @@ from pinecone.errors import RateLimitError, UnauthorizedError
 
 from finsight.agents import chat
 from finsight.agents.chat import NO_PERSONAL_FILES, filing_search_tool, format_answer, known_sources
+from finsight.agents.evidence import SpecialistCalls
 from finsight.agents.specialists import AnalystNotes
 from finsight.config import Settings
 from finsight.data.http import DataUnavailable
@@ -385,7 +386,13 @@ async def test_chat_answer_cites_the_filing_and_never_sees_the_watchlist(tmp_pat
         demo=False,
         executive_summary="Saved",
     )
+    built = []
+    real_create = chat.create_deep_agent
+    monkeypatch.setattr(
+        chat, "create_deep_agent", lambda **options: built.append(options) or real_create(**options)
+    )
     text = await chat.answer(settings, report, "Did tariffs matter?")
+    assert any(isinstance(m, SpecialistCalls) for m in built[0]["middleware"])
     assert "Sources: [10-K for fiscal 2026 · Full filing](https://x)" in text
     assert "denied" in model.seen[0].content.lower()
     assert "watchlist" not in model.seen[0].content
