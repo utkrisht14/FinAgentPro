@@ -261,12 +261,14 @@ class Passage(Model):
         section: Name of the section holding the text.
         url: Source filing URL.
         text: The passage itself.
+        period: Last day of the year or quarter the filing covers; None if unknown.
     """
 
     id: str
     ticker: str
     form: Literal["10-K", "10-Q", "ARS"]
     fiscal_year: int | None = None
+    period: date | None = None
     filed: date
     accession: str
     section: str

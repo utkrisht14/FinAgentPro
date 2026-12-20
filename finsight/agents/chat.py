@@ -73,7 +73,7 @@ def filing_search_tool(open_library, found: dict, problems: list[str], on_status
         report_status(f"Checking which filings of {name} are ready to search…")
         missing = await asyncio.to_thread(library.missing)
         for number, row in enumerate(missing, 1):
-            kind = "annual report" if row["form"] == "ARS" else "10-K"
+            kind = "annual report" if row["form"] == "ARS" else row["form"]
             report_status(
                 f"Preparing the {kind} filed {row['filed']} for search ({number} of "
                 f"{len(missing)}). This is needed once and can take a minute or two…"
@@ -90,14 +90,14 @@ def filing_search_tool(open_library, found: dict, problems: list[str], on_status
     async def search_filings(
         query: str, fiscal_year: int | None = None, document: Document | None = None
     ):
-        """Search this company's latest three 10-Ks and the management letters of its annual
-        reports to shareholders, by meaning and keywords.
+        """Search this company's latest three 10-Ks, its latest 10-Q and the management letters
+        of its annual reports to shareholders, by meaning and keywords.
 
         Use a short query with the filing's likely words, such as "customer concentration risk".
         Never include anything personal about the user. Leave fiscal_year empty unless one year
-        is wanted; each result says what is searchable, newest first. Set document to
-        "annual report" for management's own view, such as the chief executive's letter, or to
-        "10-K" for the official filing; leave it empty to search both.
+        is wanted; each result says what is searchable, newest first. Set document to "10-Q"
+        for the latest quarter, to "annual report" for management's own view, such as the chief
+        executive's letter, or to "10-K" for the yearly filing; leave it empty to search all.
         Cite the source_id of each passage used.
         """
         nonlocal loading
@@ -214,8 +214,9 @@ async def answer(settings, report: ResearchReport, question: str, on_status=None
             system_prompt=f"Answer follow-ups on the saved {report.company.ticker} research. "
             "Call current_research to inspect deterministic metrics and exact source IDs. "
             "For anything the company says about its business, risks, strategy, debt, legal cases or "
-            "other text, call search_filings first; it covers the latest three 10-Ks and the "
-            "management letters of recent annual reports. To compare years, search each year "
+            "other text, call search_filings first; it covers the latest three 10-Ks, the latest "
+            "10-Q and the management letters of recent annual reports. For the most recent "
+            "quarter, search the 10-Q and name its quarter. To compare years, search each year "
             "separately. 'Latest' means the newest searchable 10-K or annual report. Name the "
             "fiscal year in the finding. Annual-report passages are management's own view, not "
             "audited facts. If no annual report can be searched, say so once and answer from the "
