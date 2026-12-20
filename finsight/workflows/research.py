@@ -8,6 +8,7 @@ from langgraph.graph import END, START, StateGraph
 
 from finsight.agents.evidence import evidence_briefs
 from finsight.agents.models import make_model
+from finsight.agents.progress import AgentProgress
 from finsight.agents.research_manager import build_manager, interpret_evidence
 from finsight.data.artifacts import artifact_folder
 from finsight.models.schemas import (
@@ -96,6 +97,8 @@ def build_research_graph(
             if focus not in request.focus:
                 return {key: None}
             started = time.monotonic()
+            if on_event:
+                on_event({"agent": tool_name, "status": "running", "detail": ""})
             args = {"ticker": request.ticker}
             if focus != "risk":
                 args["years"] = request.years
@@ -145,6 +148,7 @@ def build_research_graph(
         return {"macro": result, "errors": errors}
 
     async def synthesize(state):
+        ai_started = time.monotonic()
         request = ResearchRequest.model_validate(state["request"])
         fundamental = (
             FundamentalAnalysis.model_validate(state["fundamental"])
@@ -211,6 +215,8 @@ def build_research_graph(
             )
             activity = event(state, "Synthesis", "complete", "Deterministic demo template (no LLM)")
         else:
+            progress = AgentProgress(on_event)
+            progress.start("delegation")
             try:
                 tools = await mcp.agent_tools(settings.mode, request.ticker)
                 manager = build_manager(
@@ -221,6 +227,7 @@ def build_research_graph(
                     artifact_folder(settings.mode, request.ticker),
                     agent_checkpointer,
                     evidence_briefs(fundamental, market, filing),
+                    progress,
                 )
                 evidence = {
                     "request": request.model_dump(),
@@ -236,9 +243,13 @@ def build_research_graph(
                     "limitations": limitations,
                 }
                 narrative, agent_activity = await interpret_evidence(
-                    manager, evidence, state["run_id"]
+                    manager, evidence, state["run_id"], progress
                 )
+                progress.finish_open("complete", "Report ready")
+                steps = progress.items
+                activity.extend(steps[name] for name in ("delegation",) if name in steps)
                 activity.extend(agent_activity)
+                activity.extend(steps[name] for name in ("Synthesis",) if name in steps)
                 summary = narrative.executive_summary
                 findings = narrative.fundamental_findings + narrative.market_findings
                 findings += narrative.strengths + narrative.concerns
@@ -259,9 +270,15 @@ def build_research_graph(
                 log.exception("run=%s agent synthesis failed", state["run_id"])
                 summary = "Evidence collected. AI interpretation could not be completed; review the validated data and limitations."
                 limitations.append(f"AI interpretation failed: {str(exc)[:400]}")
-                activity = event(
-                    state, "Research Manager", "failed", "AI interpretation unavailable"
-                )
+                progress.finish_open("failed", "AI interpretation unavailable")
+                activity = list(state["activity"]) + list(progress.items.values())
+                if not any(item["status"] == "failed" for item in activity):
+                    activity += event(
+                        {**state, "activity": []},
+                        "Synthesis",
+                        "failed",
+                        "AI interpretation unavailable",
+                    )
         company = Company.model_validate(state["company"])
         report = ResearchReport(
             run_id=state["run_id"],
@@ -277,6 +294,12 @@ def build_research_graph(
             limitations=list(dict.fromkeys(limitations)),
             artifacts=state["artifacts"],
             activity=activity,
+            duration_seconds=round(
+                sum(item.get("seconds") or 0 for item in state["activity"])
+                + time.monotonic()
+                - ai_started,
+                1,
+            ),
             plan=state["plan"],
             macro=state.get("macro", {}),
             scorecard=build_scorecard(company, fundamental) if fundamental else None,

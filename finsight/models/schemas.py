@@ -483,6 +483,7 @@ class ResearchReport(Model):
         limitations: Missing evidence and other qualifications; defaults to empty.
         artifacts: Artifact labels mapped to stored file references; defaults to empty.
         activity: Execution event dictionaries for the activity view; defaults to empty.
+        duration_seconds: Working time of the run; None for reports saved without it.
         plan: Research plan steps; defaults to an empty list.
         macro: Optional macroeconomic research results; defaults to an empty dictionary.
         scorecard: Rule-based business quality ratings, or None if absent (the default).
@@ -521,6 +522,7 @@ class ResearchReport(Model):
     limitations: list[str] = Field(default_factory=list)
     artifacts: dict[str, str] = Field(default_factory=dict)
     activity: list[dict] = Field(default_factory=list)
+    duration_seconds: float | None = None
     plan: list[str] = Field(default_factory=list)
     macro: dict = Field(default_factory=dict)
     scorecard: Scorecard | None = None

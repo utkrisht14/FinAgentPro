@@ -6,6 +6,8 @@ from langchain.agents.middleware import SummarizationMiddleware, ToolErrorMiddle
 from langchain.agents.structured_output import ToolStrategy
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+from finsight.activity import label
+from finsight.agents.progress import AgentProgress
 from finsight.agents.specialists import SPECIALISTS, ResearchNarrative, specialist_specs
 from finsight.backends.factory import build_backend, read_only_persistent_paths
 
@@ -35,7 +37,9 @@ def _specialist_failed(exc, request):
     )
 
 
-def build_manager(model, tools, data_dir, store, folder, checkpointer=None, briefs=None):
+def build_manager(
+    model, tools, data_dir, store, folder, checkpointer=None, briefs=None, progress=None
+):
     backend = build_backend(data_dir, store, folder)
     return create_deep_agent(
         model=model,
@@ -46,6 +50,7 @@ def build_manager(model, tools, data_dir, store, folder, checkpointer=None, brie
         permissions=read_only_persistent_paths(),
         skills=["/skills/"],
         middleware=[
+            progress or AgentProgress(),  # Outermost, so it sees failures as results.
             ToolErrorMiddleware(_specialist_failed, tools=["task"]),
             SummarizationMiddleware(model=model, trigger=("messages", 40), keep=("messages", 12)),
         ],
@@ -73,7 +78,8 @@ def validate_citations(narrative: ResearchNarrative, allowed_ids: set[str]):
                 )
 
 
-async def interpret_evidence(manager, evidence: dict, run_id: str):
+async def interpret_evidence(manager, evidence: dict, run_id: str, progress=None):
+    steps = progress.items if progress else {}
     state = await manager.ainvoke(
         {"messages": [HumanMessage(content=json.dumps(evidence, default=str))]},
         config={"configurable": {"thread_id": f"agent:{run_id}"}, "recursion_limit": 90},
@@ -103,11 +109,12 @@ async def interpret_evidence(manager, evidence: dict, run_id: str):
             "agent": name,
             "status": "complete" if name in succeeded else "failed",
             "detail": "Deep Agent task delegation",
+            **steps.get(name, {}),
         }
-        for name in sorted(delegated)
+        for name in sorted(delegated, key=lambda name: (name == "synthesis-analyst", name))
     ]
     narrative.limitations += [
-        f"The {name} did not finish; its findings are missing from this report."
+        f'The step "{label(name)}" did not finish; its findings are missing from this report.'
         for name in sorted(delegated - succeeded)
     ]
     return narrative, activity

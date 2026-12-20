@@ -72,7 +72,7 @@ async def test_report_survives_one_stuck_specialist_and_says_so(tmp_path):
     status = {item["agent"]: item["status"] for item in activity}
     assert status.pop("market-analyst") == "failed"
     assert set(status.values()) == {"complete"}
-    assert any("market-analyst did not finish" in text for text in narrative.limitations)
+    assert any("Analysing market performance" in text for text in narrative.limitations)
 
 
 async def test_run_fails_when_every_specialist_is_stuck(tmp_path):

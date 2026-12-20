@@ -5,6 +5,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+from finsight.activity import activity_rows, duration, progress_line
 from finsight.agents.chat import answer, persistence_intent
 from finsight.company_search import company_search
 from finsight.comparison_ui import comparison_panel, comparison_target, create_comparison
@@ -165,9 +166,13 @@ def main():
                     ticker=ticker, years=years, focus=focus, question=question
                 )
                 with st.status("Research in progress", expanded=True) as status:
+                    lines = {}
 
                     def update(item):
-                        st.write(f"{item['agent']} · {item['status']} — {item['detail']}")
+                        # One line per step, updated in place when the step finishes.
+                        if item["agent"] not in lines:
+                            lines[item["agent"]] = st.empty()
+                        lines[item["agent"]].markdown(progress_line(item))
 
                     report = run_research(settings, request, on_event=update)
                     st.session_state["report"] = report.model_dump(mode="json")
@@ -463,9 +468,15 @@ def main():
             st.info("Complete a research run to start an evidence-based conversation.")
     with tabs[8]:
         if report:
-            st.caption(f"Run {report.run_id} · checkpoints stored in SQLite")
-            st.dataframe(report.activity, hide_index=True, width="stretch")
-            st.json(report.artifacts, expanded=False)
+            if report.duration_seconds is not None:
+                note = (
+                    "" if report.demo else " Analysis steps run together, so their times overlap."
+                )
+                st.caption(f"Total time: {duration(report.duration_seconds)}.{note}")
+            st.dataframe(activity_rows(report.activity), hide_index=True, width="stretch")
+            with st.expander("Technical details"):
+                st.caption(f"Run {report.run_id} · checkpoints stored in SQLite")
+                st.json(report.artifacts, expanded=False)
             if report.demo:
                 st.info(
                     "Demo exercises MCP, deterministic workflow and persistence. Real specialist reasoning is enabled in Live mode."
