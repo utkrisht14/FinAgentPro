@@ -1,0 +1,22 @@
+[
+  {"ticker": "AAPL", "year": 2026, "question": "Where are Apple's products made?", "answer": "manufacturing is performed in whole or in part by outsourcing partners"},
+  {"ticker": "AAPL", "year": 2026, "question": "What has Apple changed in Europe because of new competition rules?", "answer": "comply with the Digital Markets Act"},
+  {"ticker": "AAPL", "year": 2026, "question": "What is the court case with Epic Games about?", "answer": "Epic Games, Inc. filed a lawsuit"},
+  {"ticker": "AAPL", "year": 2024, "question": "Why did Apple pay an unusually high tax rate?", "answer": "one-time income tax charge of \\$10\\.2 billion"},
+  {"ticker": "AAPL", "year": 2025, "question": "How could new import duties hurt the company?", "answer": "new tariffs were announced on imports"},
+  {"ticker": "AAPL", "year": 2026, "question": "How many people work at Apple?", "answer": "167,000 full-time equivalent"},
+  {"ticker": "COST", "year": 2026, "question": "How many members stay with Costco each year?", "answer": "member renewal rate was 92\\.3%"},
+  {"ticker": "COST", "year": 2024, "question": "When did the yearly price for members go up?", "answer": "increased our membership fees in the U\\.S\\. and Canada"},
+  {"ticker": "COST", "year": 2025, "question": "What happens if shoppers lose trust in Kirkland Signature?", "answer": "Kirkland Signature brand experiences a loss of member acceptance"},
+  {"ticker": "COST", "year": 2026, "question": "Which US state does Costco depend on most?", "answer": "highly dependent on our California operations"},
+  {"ticker": "COST", "year": 2026, "question": "Did Costco get money back for tariffs it had paid?", "answer": "began filing for refunds"},
+  {"ticker": "NVDA", "year": 2026, "question": "How much of its sales come from a few big buyers?", "answer": "sales to one direct customer represented 22%"},
+  {"ticker": "NVDA", "year": 2025, "question": "How do US rules on selling chips abroad affect Nvidia?", "answer": "competitive position has been harmed by the existing export controls"},
+  {"ticker": "NVDA", "year": 2026, "question": "Who manufactures Nvidia's chips?", "answer": "We utilize foundries, such as Taiwan Semiconductor"},
+  {"ticker": "NVDA", "year": 2026, "question": "What could go wrong if Nvidia orders too many parts in advance?", "answer": "mismatches between supply and demand"},
+  {"ticker": "NVDA", "year": 2026, "question": "Are shareholders suing the company?", "answer": "Securities Class Action and Derivative Lawsuits|defending a securities class action"},
+  {"ticker": "MSFT", "year": 2026, "question": "What is Microsoft's arrangement with OpenAI?", "answer": "major investor in OpenAI"},
+  {"ticker": "MSFT", "year": 2026, "question": "Was Microsoft hacked by a foreign government?", "answer": "password spray attack"},
+  {"ticker": "MSFT", "year": 2024, "question": "Which large game company did Microsoft buy?", "answer": "acquisition of Activision Blizzard"},
+  {"ticker": "MSFT", "year": 2026, "question": "How many employees does Microsoft have?", "answer": "employed approximately 223,000 people"}
+]

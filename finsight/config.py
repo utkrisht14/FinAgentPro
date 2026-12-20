@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     llm_api_key: str = Field("", repr=False)
     ollama_base_url: str = "http://localhost:11434"
     fred_api_key: str = Field("", repr=False)
+    pinecone_api_key: str = Field("", repr=False)
     gmail_address: str = ""
     gmail_app_password: str = Field("", repr=False)
     alert_email_to: str = ""

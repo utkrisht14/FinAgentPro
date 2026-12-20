@@ -419,7 +419,7 @@ def main():
             for message in st.session_state.get("chat", []):
                 with st.chat_message(message["role"]):
                     st.markdown(message["content"])
-            prompt = st.chat_input("Ask about cash flow, margins or the filing evidence…")
+            prompt = st.chat_input("Ask about cash flow, margins or what the 10-Ks say…")
             if prompt:
                 target = comparison_target(prompt, report.company.ticker)
                 if target:
@@ -453,8 +453,15 @@ def main():
                     )
                     queue_action(settings, proposal)
                 try:
-                    with st.spinner("Reviewing the evidence…"):
-                        response = asyncio.run(answer(settings, report, prompt))
+                    with st.status("Reviewing the evidence…") as status:
+                        response = asyncio.run(
+                            answer(
+                                settings,
+                                report,
+                                prompt,
+                                on_status=lambda text, box=status: box.update(label=text),
+                            )
+                        )
                     st.session_state.setdefault("chat", []).extend(
                         [
                             {"role": "user", "content": prompt},

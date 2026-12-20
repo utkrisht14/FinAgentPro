@@ -12,6 +12,7 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       FRED_API_KEY: ${FRED_API_KEY:-}
+      PINECONE_API_KEY: ${PINECONE_API_KEY:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
