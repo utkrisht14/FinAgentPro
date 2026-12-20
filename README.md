@@ -263,9 +263,9 @@ The check runs while you are signed in to Windows. If the computer was off or as
 
 ## Dashboard
 
-The workspace includes Overview, Scorecard, My Thesis, Digest, Financials, Market & Valuation, Filing Risks, Research Chat, Agent Activity, Sources, Library and Comparison. Reports export as Markdown or JSON; the financial table also exports CSV. Screenshots of the running demo are in `docs/screenshots/`.
+The workspace includes Overview, Scorecard, My Thesis, Digest, Financials, Market & Valuation, Filing Risks, Research Chat, Agent Activity, Sources, Library and Comparison. Reports export as Markdown or JSON; the financial table also exports CSV. A screenshot is in `docs/screenshots/`.
 
-![FinSight synthetic demo](docs/screenshots/demo-overview.png)
+![FinSight overview in live mode](docs/screenshots/overview.png)
 
 Example prompts:
 
