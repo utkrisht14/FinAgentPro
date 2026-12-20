@@ -3,7 +3,33 @@ from datetime import UTC, datetime, timedelta
 import streamlit as st
 
 from finsight.errors import error_message
+from finsight.mailer import EmailError, missing_settings, recipient, send_test_email
 from finsight.workflows.digest import followed, run_digest
+
+
+def email_panel(settings, memory):
+    with st.expander("Email alerts"):
+        if missing := missing_settings(settings):
+            st.write(
+                f"Not set up yet. Add {' and '.join(missing)} to your .env file, then restart the app."
+            )
+            st.caption("The README section “Email alerts” explains each step.")
+            return
+        st.write(f"Emails go to {recipient(settings)}.")
+        if st.button("Send test email"):
+            try:
+                with st.spinner("Sending…"):
+                    send_test_email(settings)
+                st.success("Sent. Check your inbox, and the spam folder if it is not there.")
+            except EmailError as exc:
+                st.error(str(exc))
+        if last := memory.alert_value("last_run"):
+            when = datetime.fromisoformat(last).astimezone()
+            st.caption(
+                f"Last scheduled check: {when:%Y-%m-%d %H:%M}. {memory.alert_value('last_result')}"
+            )
+        else:
+            st.caption("No scheduled check has run yet. Run schedule.ps1 to start daily checks.")
 
 
 def digest_panel(settings, memory):

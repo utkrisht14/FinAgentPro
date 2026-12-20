@@ -8,7 +8,7 @@ import streamlit as st
 from finsight.agents.chat import answer, persistence_intent
 from finsight.comparison_ui import comparison_panel, comparison_target, create_comparison
 from finsight.config import Settings
-from finsight.digest_ui import digest_panel
+from finsight.digest_ui import digest_panel, email_panel
 from finsight.errors import error_message
 from finsight.memory.manager import MemoryManager
 from finsight.models.schemas import PriceHistory, ResearchReport, ResearchRequest
@@ -302,6 +302,7 @@ def main():
         thesis_panel(settings, memory, report, queue_action)
     with tabs[3]:
         digest_panel(settings, memory)
+        email_panel(settings, memory)
     with tabs[4]:
         if report and report.fundamental:
             frame = (
