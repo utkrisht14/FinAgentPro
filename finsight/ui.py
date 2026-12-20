@@ -416,10 +416,13 @@ def main():
             st.caption(
                 "Follow-ups use this research run. Live conversations are checkpointed and older messages are summarized when needed."
             )
-            for message in st.session_state.get("chat", []):
+            shown = st.session_state.get("chat", [])
+            for message in shown:
                 with st.chat_message(message["role"]):
                     st.markdown(message["content"])
-            prompt = st.chat_input("Ask about cash flow, margins or what the 10-Ks say…")
+            topics = "cash flow, margins or what the 10-Ks say…"
+            hint = f"Ask a follow-up, or about {topics}" if shown else f"Ask about {topics}"
+            prompt = st.chat_input(hint)
             if prompt:
                 target = comparison_target(prompt, report.company.ticker)
                 if target:
