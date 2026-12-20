@@ -1,11 +1,22 @@
-from pydantic import Field
+from typing import Annotated, Any
+
+from langchain.agents.structured_output import ToolStrategy
+from pydantic import BeforeValidator, Field
 
 from finsight.models.schemas import Finding, Model
 
 
+def _plain_text(value: Any) -> Any:
+    """Models sometimes write a limitation like a finding; keep only its text."""
+    return value["text"] if isinstance(value, dict) and "text" in value else value
+
+
+Limitation = Annotated[str, BeforeValidator(_plain_text)]
+
+
 class AnalystNotes(Model):
     findings: list[Finding] = Field(default_factory=list)
-    limitations: list[str] = Field(default_factory=list)
+    limitations: list[Limitation] = Field(default_factory=list)
 
 
 class ResearchNarrative(Model):
@@ -18,7 +29,7 @@ class ResearchNarrative(Model):
     legal_or_regulatory_points: list[Finding] = Field(default_factory=list)
     strengths: list[Finding] = Field(default_factory=list)
     concerns: list[Finding] = Field(default_factory=list)
-    limitations: list[str] = Field(default_factory=list)
+    limitations: list[Limitation] = Field(default_factory=list)
 
 
 SPECIALISTS = {
@@ -46,7 +57,7 @@ def specialist_specs(tools):
                 "If evidence is incomplete, return limitations instead of guessing.",
                 "tools": [tool for tool in tools if tool.name in allowed],
                 "skills": ["/skills/"],
-                "response_format": AnalystNotes,
+                "response_format": ToolStrategy(AnalystNotes),
             }
         )
     result.append(
@@ -57,7 +68,7 @@ def specialist_specs(tools):
             "preserve citations and disagreement, and explicitly state missing evidence.",
             "tools": [],
             "skills": ["/skills/"],
-            "response_format": AnalystNotes,
+            "response_format": ToolStrategy(AnalystNotes),
         }
     )
     return result
