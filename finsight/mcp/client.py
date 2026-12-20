@@ -2,21 +2,31 @@ import json
 import os
 import sys
 from contextlib import asynccontextmanager
+from datetime import timedelta
 
 from langchain_mcp_adapters.tools import load_mcp_tools
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from mcp.shared.exceptions import McpError
 
 from finsight.config import Settings
 from finsight.data.http import DataUnavailable
+
+# Longer than any normal step, including retries; a stuck step then fails visibly.
+CALL_TIMEOUT = timedelta(minutes=3)
 
 
 class FinanceMCP:
     def __init__(self, session: ClientSession):
         self.session = session
 
-    async def call(self, name: str, **arguments):
-        result = await self.session.call_tool(name, arguments)
+    async def call(self, name: str, /, **arguments):
+        try:
+            result = await self.session.call_tool(
+                name, arguments, read_timeout_seconds=CALL_TIMEOUT
+            )
+        except McpError as exc:
+            raise DataUnavailable(f"{name}: {exc}") from exc
         if result.isError:
             message = " ".join(c.text for c in result.content if c.type == "text")
             raise DataUnavailable(f"{name}: {message[:500]}")
