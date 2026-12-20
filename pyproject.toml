@@ -19,6 +19,7 @@ dependencies = [
   "pinecone>=8",
   "plotly>=6,<7",
   "pydantic-settings>=2.8,<3",
+  "pypdf>=5",
   "streamlit>=1.42,<2",
   "yfinance>=0.2.65,<2",
 ]

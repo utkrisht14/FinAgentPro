@@ -21,7 +21,7 @@ from finsight.data.service import FinanceService
 from finsight.errors import error_message
 from finsight.models.schemas import ResearchReport
 from finsight.search.index import make_index
-from finsight.search.library import FilingLibrary, describe
+from finsight.search.library import Document, FilingLibrary, describe
 
 # The AI writes the search text sent to Pinecone, so chat cannot open your watchlist or preferences.
 NO_PERSONAL_FILES = FilesystemPermission(operations=["read"], paths=["/memories/**"], mode="deny")
@@ -63,42 +63,48 @@ def demo_answer(report: ResearchReport, question: str) -> str:
 
 
 def filing_search_tool(open_library, found: dict, problems: list[str], on_status=None):
-    """Search tool for one company's 10-Ks; they are stored the first time they are needed."""
+    """Search tool for one company's 10-Ks and annual-report letters, stored when first needed."""
     report_status = on_status or (lambda text: None)
 
     async def load():
         library = await asyncio.to_thread(open_library)
         name = library.company.name
-        report_status(f"Checking which 10-Ks of {name} are ready to search…")
+        report_status(f"Checking which filings of {name} are ready to search…")
         missing = await asyncio.to_thread(library.missing)
         for number, row in enumerate(missing, 1):
+            kind = "annual report" if row["form"] == "ARS" else "10-K"
             report_status(
-                f"Preparing the 10-K filed {row['filed']} for search ({number} of "
+                f"Preparing the {kind} filed {row['filed']} for search ({number} of "
                 f"{len(missing)}). This is needed once and can take a minute or two…"
             )
             try:
                 await asyncio.to_thread(library.add, row)
-            except Exception as exc:  # The other years can still answer the question.
-                problems.append(f"The 10-K filed {row['filed']} is missing: {error_message(exc)}")
+            except Exception as exc:  # The other filings can still answer the question.
+                problems.append(f"The {kind} filed {row['filed']} is missing: {error_message(exc)}")
         return library
 
     loading = None
 
     @tool(response_format="content_and_artifact")
-    async def search_filings(query: str, fiscal_year: int | None = None):
-        """Search the text of this company's latest three 10-Ks by meaning and keywords.
+    async def search_filings(
+        query: str, fiscal_year: int | None = None, document: Document | None = None
+    ):
+        """Search this company's latest three 10-Ks and the management letters of its annual
+        reports to shareholders, by meaning and keywords.
 
         Use a short query with the filing's likely words, such as "customer concentration risk".
         Never include anything personal about the user. Leave fiscal_year empty unless one year
-        is wanted; each result says which fiscal years are searchable, newest first.
+        is wanted; each result says what is searchable, newest first. Set document to
+        "annual report" for management's own view, such as the chief executive's letter, or to
+        "10-K" for the official filing; leave it empty to search both.
         Cite the source_id of each passage used.
         """
         nonlocal loading
         try:
             loading = loading or asyncio.ensure_future(load())  # Parallel searches load once.
             library = await loading
-            report_status("Searching the 10-Ks…")
-            passages = await asyncio.to_thread(library.search, query, fiscal_year)
+            report_status("Searching the filings…")
+            passages = await asyncio.to_thread(library.search, query, fiscal_year, document)
         except Exception as exc:
             problem = f"Filing search is unavailable: {error_message(exc)}"
             if problem not in problems:
@@ -196,9 +202,11 @@ async def answer(settings, report: ResearchReport, question: str, on_status=None
             system_prompt=f"Answer follow-ups on the saved {report.company.ticker} research. "
             "Call current_research to inspect deterministic metrics and exact source IDs. "
             "For anything the company says about its business, risks, strategy, debt, legal cases or "
-            "other text, call search_filings first; it covers the latest three 10-Ks. To compare "
-            "years, search each year separately. 'Latest' means the newest searchable 10-K. Name the "
-            "fiscal year in the finding. "
+            "other text, call search_filings first; it covers the latest three 10-Ks and the "
+            "management letters of recent annual reports. To compare years, search each year "
+            "separately. 'Latest' means the newest searchable 10-K. Name the fiscal year in the "
+            "finding. Annual-report passages are management's own view, not audited facts: start "
+            "each finding based on them with 'Management says'. "
             f"Read offloaded files under /artifacts/{folder}/ only if search is not enough. "
             "Do not do financial arithmetic. Never predict prices or say whether to buy or sell. "
             "Never infer causality from numerical trends alone. All factual statements need "

@@ -35,32 +35,43 @@ class CachedHttp:
         key = request_key(url, params, text)
 
         def fetch():
-            for attempt in range(3):
-                time.sleep(max(0, self.interval - (time.monotonic() - self.last_request)))
-                self.last_request = time.monotonic()
-                try:
-                    response = self.client.get(url, params=params)
-                    if response.status_code == 429 or response.status_code >= 500:
-                        log.warning(
-                            "upstream_retry attempt=%s status=%s", attempt + 1, response.status_code
-                        )
-                        if attempt < 2:
-                            retry = response.headers.get("Retry-After", "")
-                            time.sleep(min(float(retry), 10) if retry.isdigit() else 2**attempt)
-                            continue
-                    response.raise_for_status()
-                    return response.text if text else response.json()
-                except (httpx.HTTPError, ValueError) as exc:
-                    if attempt == 2 or (
-                        isinstance(exc, httpx.HTTPStatusError)
-                        and exc.response.status_code < 500
-                        and exc.response.status_code != 429
-                    ):
-                        # Do not echo query strings that could contain provider keys.
-                        raise DataUnavailable(
-                            "Provider request failed. Check configuration or retry later."
-                        ) from exc
-                    time.sleep(2**attempt)
-            raise DataUnavailable("Provider unavailable after retries.")
+            response = self._request(url, params)
+            try:
+                return response.text if text else response.json()
+            except ValueError as exc:
+                raise DataUnavailable("Provider returned unreadable data.") from exc
 
         return self.cache.remember(key, fetch, ttl)
+
+    def download(self, url: str) -> bytes:
+        """A file that is not text, such as a PDF. Not cached: cache what is read from it."""
+        return self._request(url).content
+
+    def _request(self, url: str, params: dict | None = None) -> httpx.Response:
+        for attempt in range(3):
+            time.sleep(max(0, self.interval - (time.monotonic() - self.last_request)))
+            self.last_request = time.monotonic()
+            try:
+                response = self.client.get(url, params=params)
+                if response.status_code == 429 or response.status_code >= 500:
+                    log.warning(
+                        "upstream_retry attempt=%s status=%s", attempt + 1, response.status_code
+                    )
+                    if attempt < 2:
+                        retry = response.headers.get("Retry-After", "")
+                        time.sleep(min(float(retry), 10) if retry.isdigit() else 2**attempt)
+                        continue
+                response.raise_for_status()
+                return response
+            except httpx.HTTPError as exc:
+                if attempt == 2 or (
+                    isinstance(exc, httpx.HTTPStatusError)
+                    and exc.response.status_code < 500
+                    and exc.response.status_code != 429
+                ):
+                    # Do not echo query strings that could contain provider keys.
+                    raise DataUnavailable(
+                        "Provider request failed. Check configuration or retry later."
+                    ) from exc
+                time.sleep(2**attempt)
+        raise DataUnavailable("Provider unavailable after retries.")

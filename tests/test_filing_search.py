@@ -22,7 +22,7 @@ from finsight.memory.manager import MemoryManager
 from finsight.models.schemas import Company, Filing, Passage, ResearchReport, ResearchRequest
 from finsight.search import index as index_module
 from finsight.search.index import BATCH, KeywordIndex, PineconeIndex, make_index
-from finsight.search.library import FilingLibrary
+from finsight.search.library import FilingLibrary, describe
 
 
 def passage(text, ticker="AAPL", accession="a-26", year=2026, number=1, section="Risk Factors"):
@@ -189,13 +189,22 @@ def test_pinecone_is_used_only_in_live_mode_with_a_key(monkeypatch):
 
 
 class FakeSec:
-    def __init__(self, broken=()):
-        self.broken, self.read_rows = broken, []
+    """Three 10-Ks. Annual reports only when letters are given: {filing year: letter result}."""
+
+    def __init__(self, broken=(), letters=None):
+        self.broken, self.read_rows, self.letters = broken, [], letters
 
     def company(self, ticker):
         return Company(ticker=ticker, name="Apple Inc.", cik="0000320193")
 
     def reports(self, company, form, count):
+        if form == "ARS":
+            if not self.letters:
+                raise DataUnavailable("The SEC lists no recent ARS.")
+            return [
+                {"form": "ARS", "filed": f"{y}-12-01", "accession": f"ars-{y}", "url": "https://p"}
+                for y in self.letters
+            ][:count]
         return [
             {
                 "form": form,
@@ -206,6 +215,10 @@ class FakeSec:
             }
             for y in (2026, 2025, 2024)
         ]
+
+    def letter(self, company, row, tenk):
+        assert tenk["filed"] <= row["filed"]  # The 10-K the report repeats.
+        return self.letters[int(row["filed"][:4])]
 
     def read(self, company, row):
         self.read_rows.append(row["accession"])
@@ -430,3 +443,99 @@ def test_chat_can_use_its_own_model(chat_model, used):
         make_model(settings, timeout=30, retries=2, model=settings.chat_model)
     options = model.call_args.kwargs
     assert (options["model"], options["timeout"], options["max_retries"]) == (used, 30, 2)
+
+
+LETTER = "Dear shareholders: we invest in AI factories for the long term."
+
+
+async def test_management_letters_are_searchable_and_labelled():
+    letters = {
+        2026: {"parts": [LETTER], "fiscal_year": 2026},
+        2025: {"problem": "its pages are pictures without text"},
+    }
+    sec, index, problems, found = FakeSec(letters=letters), KeywordIndex(), [], {}
+    tool = filing_search_tool(lambda: FilingLibrary(sec, index, "NVDA"), found, problems)
+    result = await search(tool, "AI factories long term", document="annual report")
+    assert "Management says" in result.content
+    assert found == {
+        "filing:NVDA:ars-2026:Management says:1": {
+            "label": "Annual report for fiscal 2026 · Management says",
+            "url": "https://p",
+        }
+    }
+    assert problems == [
+        "The annual report filed 2025-12-01 is missing: the PDF could not be read because its "
+        "pages are pictures without text"
+    ]
+    assert "filed 2025-12-01 (could not be read)" in result.content
+
+    library = FilingLibrary(sec, index, "NVDA")
+    library.missing()
+    assert [p.form for p in library.search("tariffs", document="10-K")] == ["10-K"] * 3
+    assert library.search("tariffs", document="annual report") == []
+
+
+def test_a_report_that_repeats_the_10k_adds_nothing():
+    index = KeywordIndex()
+    library = FilingLibrary(
+        FakeSec(letters={2026: {"parts": [], "fiscal_year": 2026}}), index, "KO"
+    )
+    for row in library.missing():
+        library.add(row)
+    assert not index.has("KO", "ars-2026")
+    assert "filed 2026-12-01 (only repeats the 10-K, nothing to search)" in library.coverage()
+
+
+def test_a_company_without_annual_reports_says_so():
+    library = FilingLibrary(FakeSec(), KeywordIndex(), "AAPL")
+    assert len(library.missing()) == 3
+    assert library.coverage().endswith("sends no separate annual report to shareholders.")
+    letter = passage("x").model_copy(update={"form": "ARS", "section": "Management says"})
+    assert describe(letter) == "Annual report for fiscal 2026 · Management says"
+
+
+def test_a_letter_is_read_once_and_a_lasting_problem_is_kept(tmp_path, monkeypatch):
+    from finsight.data import sec_client
+    from finsight.data.cache import JsonCache
+
+    downloads = []
+
+    class Http:
+        cache = JsonCache(tmp_path / "cache.sqlite")
+
+        def download(self, url):
+            downloads.append(url)
+            if url.endswith("offline.pdf"):
+                raise DataUnavailable("Provider unavailable after retries.")
+            return b"%PDF"
+
+    client = SecClient(Http(), "Test test@example.com")
+    filing = Filing(ticker="NVDA", form="10-K", filed=date(2026, 2, 25), accession="k", url="u")
+    monkeypatch.setattr(
+        client,
+        "read",
+        lambda company, row: (filing.model_copy(update={"fiscal_year": 2026}), "10-K text"),
+    )
+    pages = {"good.pdf": ["Dear shareholders"], "bad.pdf": DataUnavailable("it is locked")}
+
+    def fake_pages(data):
+        page = pages[downloads[-1].rsplit("/", 1)[1]]
+        if isinstance(page, Exception):
+            raise page
+        return page
+
+    monkeypatch.setattr(sec_client, "pdf_pages", fake_pages)
+    monkeypatch.setattr(sec_client, "letter", lambda pages, known: [f"{pages[0]} ({known})"])
+    company = Company(ticker="NVDA", name="NVIDIA", cik="0001045810")
+    tenk = {"form": "10-K", "filed": "2026-02-25", "accession": "k", "url": "u"}
+    for _ in range(2):
+        good = client.letter(company, {"url": "https://sec/good.pdf"}, tenk)
+        bad = client.letter(company, {"url": "https://sec/bad.pdf"}, tenk)
+    assert good == {"parts": ["Dear shareholders (10-K text)"], "fiscal_year": 2026}
+    assert bad == {"problem": "it is locked"}
+    assert len(downloads) == 2
+
+    for _ in range(2):  # A failed download may work next time, so it is tried again.
+        with pytest.raises(DataUnavailable):
+            client.letter(company, {"url": "https://sec/offline.pdf"}, tenk)
+    assert len(downloads) == 4

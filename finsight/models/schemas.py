@@ -254,7 +254,7 @@ class Passage(Model):
     Args:
         id: Unique source identifier: filing, section and position.
         ticker: Company stock symbol.
-        form: SEC form the text comes from.
+        form: SEC form the text comes from; ARS is the annual report to shareholders.
         fiscal_year: Fiscal year the company gives the filing; None if unknown.
         filed: Filing date.
         accession: SEC accession identifier.
@@ -265,7 +265,7 @@ class Passage(Model):
 
     id: str
     ticker: str
-    form: Literal["10-K", "10-Q"]
+    form: Literal["10-K", "10-Q", "ARS"]
     fiscal_year: int | None = None
     filed: date
     accession: str
