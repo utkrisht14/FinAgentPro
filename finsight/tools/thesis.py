@@ -29,7 +29,10 @@ def fundamental_evidence(
     first, last = analysis.periods[0], analysis.periods[-1]
     found = {
         name: Evidence(
-            value=analysis.metrics[last].get(name), period=last, researched_at=researched_at
+            value=analysis.metrics[last].get(name),
+            period=last,
+            researched_at=researched_at,
+            estimated=name in analysis.estimated_metrics,
         )
         for name in CONDITION_METRICS
         if name not in VALUATION_METRICS
@@ -92,4 +95,5 @@ def snapshot(run_id: str, card: Scorecard | None) -> ScoreSnapshot | None:
         last_period=card.last_period,
         ratings={a.name: a.rating for a in card.areas},
         red_flags=[f.name for f in card.red_flags],
+        estimated_areas=[a.name for a in card.areas if a.estimated],
     )

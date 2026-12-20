@@ -70,6 +70,14 @@ def comparison_panel(settings, report):
                     result.right_ticker: r.right_value,
                     "Left period": r.left_period,
                     "Right period": r.right_period,
+                    "Estimated": ", ".join(
+                        ticker
+                        for ticker, estimated in (
+                            (result.left_ticker, r.left_estimated),
+                            (result.right_ticker, r.right_estimated),
+                        )
+                        if estimated
+                    ),
                 }
                 for r in result.rows
             ]

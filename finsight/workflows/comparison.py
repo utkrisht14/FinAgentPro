@@ -16,6 +16,8 @@ class ComparisonRow(Model):
     right_period: str
     left_sources: list[str] = Field(default_factory=list)
     right_sources: list[str] = Field(default_factory=list)
+    left_estimated: bool = False
+    right_estimated: bool = False
 
 
 class ComparisonReport(Model):
@@ -113,8 +115,17 @@ def compare_reports(left: ResearchReport, right: ResearchReport) -> ComparisonRe
                         right_period=rp,
                         left_sources=citations[0],
                         right_sources=citations[1],
+                        left_estimated=metric in left.fundamental.estimated_metrics,
+                        right_estimated=metric in right.fundamental.estimated_metrics,
                     )
                 )
+            for report in (left, right):
+                if report.fundamental.estimated_metrics:
+                    warnings.append(
+                        f"{report.company.ticker} does not report operating income. Its operating "
+                        "margin is estimated from pre-tax income + interest expense, so compare "
+                        "it with care."
+                    )
     for metric in ("pe_fy", "ps_fy", "pb_fy", "price_fcf_fy"):
         if left.market and right.market:
             rows.append(
@@ -159,6 +170,8 @@ def render_comparison(report: ComparisonReport) -> str:
     for row in report.rows:
         left = "Unavailable" if row.left_value is None else f"{row.left_value:,.4f}"
         right = "Unavailable" if row.right_value is None else f"{row.right_value:,.4f}"
+        left += " (estimated)" if row.left_estimated else ""
+        right += " (estimated)" if row.right_estimated else ""
         lines.append(
             f"| {row.metric} | {row.unit} | {left} | {right} | {row.left_period} / {row.right_period} |"
         )

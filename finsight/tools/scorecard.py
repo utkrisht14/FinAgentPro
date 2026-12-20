@@ -13,6 +13,7 @@ from finsight.models.schemas import (
 from finsight.tools.calculations import cagr, ratio
 
 MIN_PERIODS = 3
+ESTIMATE_NOTE = " (uses estimated operating income)"
 # A yearly jump this large cannot be told apart from a split missing in the filings.
 SHARE_JUMP = (0.55, 1.9)
 UNSUPPORTED_INDUSTRIES = (
@@ -66,6 +67,7 @@ class _History:
         self.periods = analysis.periods
         self.metrics = analysis.metrics
         self.ids = [s.id for s in analysis.sources]
+        self.estimated = set(analysis.estimated_metrics)
 
     def latest(self, name):
         return self.metrics[self.periods[-1]].get(name)
@@ -308,6 +310,7 @@ def _red_flags(h: _History) -> tuple[list[RedFlag], list[str]]:
         if not ready:
             unchecked.append(name)
         elif detail := test():
+            detail += ESTIMATE_NOTE if h.estimated & set(fields) else ""
             flags.append(
                 RedFlag(name=name, detail=detail, source_ids=h.sources(fields, h.periods[-3:]))
             )
@@ -399,12 +402,14 @@ def build_scorecard(company: Company, analysis: FundamentalAnalysis) -> Scorecar
 
         def check(title, rule, fields, result, periods=None, checks=checks):
             status, detail = result or ("unavailable", "Required figures are not available")
+            estimated = bool(result and h.estimated & set(fields))
             checks.append(
                 ScoreCheck(
                     name=title,
                     status=status,
-                    detail=detail,
+                    detail=detail + (ESTIMATE_NOTE if estimated else ""),
                     rule=rule,
+                    estimated=estimated,
                     source_ids=h.sources(fields, periods) if result else [],
                 )
             )

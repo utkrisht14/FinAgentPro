@@ -200,6 +200,7 @@ def main():
             if report.fundamental and report.fundamental.metrics
             else {}
         )
+        estimated = report.fundamental.estimated_metrics if report.fundamental else []
         columns = st.columns(5)
         for col, label, key, percent in zip(
             columns,
@@ -213,9 +214,14 @@ def main():
                 if key == "one_year_return" and report.market
                 else metrics.get(key)
             )
-            col.metric(label, amount(value, percent))
+            col.metric(label + (" (est.)" if key in estimated else ""), amount(value, percent))
         st.caption(
             "Financial cards use the latest reported annual period; market return ends on the latest available trading date."
+            + (
+                " Operating margin is estimated from pre-tax income + interest expense."
+                if "operating_margin" in estimated
+                else ""
+            )
         )
     else:
         st.markdown(
@@ -300,19 +306,28 @@ def main():
         if report and report.fundamental:
             frame = (
                 pd.DataFrame.from_dict(report.fundamental.metrics, orient="index")
+                .astype(float)  # A figure missing in every year must still plot.
                 .rename_axis("Period")
                 .reset_index()
+                .rename(columns={k: f"{k} (estimated)" for k in estimated})
             )
+            margin = "operating_margin" + (" (estimated)" if estimated else "")
             left, right = st.columns(2)
             with left:
                 chart(frame, ["revenue", "net_income"], "Revenue & net income · USD")
                 chart(frame, ["free_cash_flow", "operating_cash_flow"], "Cash generation · USD")
             with right:
-                chart(frame, ["operating_margin", "net_margin"], "Profitability", True)
+                chart(frame, [margin, "net_margin"], "Profitability", True)
                 chart(frame, ["debt", "cash"], "Borrowings & cash · USD")
             st.caption(
                 "Monetary totals: USD. Diluted EPS: USD/share. Diluted shares: share count. Margins and growth: fractions."
             )
+            if estimated:
+                st.caption(
+                    "This company does not report operating income. Columns marked estimated use "
+                    "pre-tax income + interest expense, which can include investment gains and "
+                    "other non-operating items."
+                )
             st.dataframe(frame, width="stretch", hide_index=True)
             st.download_button(
                 "Download financial metrics CSV",

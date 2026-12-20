@@ -11,6 +11,9 @@ from finsight.models.schemas import (
     PriceHistory,
 )
 
+# Figures that are estimates whenever operating income is.
+OPERATING_INCOME_METRICS = ["operating_income", "operating_margin", "interest_coverage"]
+
 
 def ratio(numerator: float | None, denominator: float | None) -> float | None:
     if numerator is None or denominator is None or denominator <= 0:
@@ -90,6 +93,11 @@ def fundamental_metrics(data: FinancialDataset) -> FundamentalAnalysis:
         revenue_cagr=annual_cagr,
         sources=list(sources.values()),
         warnings=data.warnings,
+        estimated_metrics=(
+            OPERATING_INCOME_METRICS
+            if any("operating_income" in p.estimated for p in data.periods)
+            else []
+        ),
     )
 
 
@@ -144,6 +152,7 @@ FORMULAS = {
     "debt": "short-term debt + long-term debt; both must be available",
     "roe_roa": "net income / average beginning and ending equity or assets",
     "interest_coverage": "operating income / interest expense",
+    "operating_income": "as reported; if never reported, estimated as pre-tax income + interest expense and marked",
     "cash_conversion": "operating cash flow / net income; net income must be positive",
     "share_change": "diluted weighted-average shares versus prior year, adjusted for splits",
     "volatility": "sample standard deviation of daily log returns × sqrt(252)",

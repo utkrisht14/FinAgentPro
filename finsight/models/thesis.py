@@ -96,6 +96,7 @@ class ScoreSnapshot(Model):
     last_period: str | None = None
     ratings: dict[str, str] = Field(default_factory=dict)
     red_flags: list[str] = Field(default_factory=list)
+    estimated_areas: list[str] = Field(default_factory=list)
 
 
 class JournalEntry(_Note):
@@ -116,9 +117,16 @@ class Evidence(Model):
     value: float | None
     period: str | None = None
     researched_at: datetime
+    estimated: bool = False
 
 
 class ConditionCheck(Model):
     condition: Condition
     status: Literal["holding", "broken", "can't tell"]
     evidence: Evidence | None = None
+
+    @property
+    def label(self) -> str:
+        """The condition in words, marked when it was checked on an estimate."""
+        mark = " (estimated)" if self.evidence and self.evidence.estimated else ""
+        return self.condition.label + mark

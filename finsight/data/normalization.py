@@ -6,6 +6,7 @@ from datetime import date
 
 from finsight.data.http import DataUnavailable
 from finsight.models.schemas import AnnualPeriod, Company, FinancialDataset, Source
+from finsight.tools.scorecard import is_supported
 
 TAGS = {
     "eps_diluted": ["EarningsPerShareDiluted"],
@@ -62,6 +63,9 @@ FALLBACK_TAGS = {
     "operating_cash_flow": ["NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
     "capex": ["PaymentsToAcquireProductiveAssets"],
 }
+PRETAX_TAG = (
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"
+)
 UNITS = {"eps_diluted": "USD/shares", "diluted_shares": "shares"}
 # Common split ratios; their inverses cover reverse splits.
 SPLIT_RATIOS = (1.25, 1.5, 2.5, *range(2, 51))
@@ -302,7 +306,7 @@ def _build_period(
 
     Returns:
         A validated period containing every supported metric. Missing values
-        remain None and have no source entry; values are never estimated.
+        remain None and have no source entry; nothing is estimated here.
     """
     values, sources = {}, {}
     for field, rows in candidates.items():
@@ -315,6 +319,37 @@ def _build_period(
                 values[field] *= factor if field == "diluted_shares" else 1 / factor
                 sources[field].label += f" · split-adjusted ×{factor:g} from the filed figure"
     return AnnualPeriod(start=start, end=end, values=values, sources=sources)
+
+
+def _estimate_operating_income(company: Company, facts: dict, periods: list[AnnualPeriod]) -> bool:
+    """Fill operating income with pre-tax income + interest expense, marked as estimated.
+
+    Skipped when any selected period reports the real figure, because mixing the two
+    would distort trends, and for banks and similar companies, where interest is an
+    ordinary operating cost. Returns whether anything was estimated.
+    """
+    field = "operating_income"
+    if not is_supported(company) or any(p.values[field] is not None for p in periods):
+        return False
+    items = facts.get(PRETAX_TAG, {}).get("units", {}).get("USD", [])
+    rows = [row for item in items if (row := _parse_candidate(field, PRETAX_TAG, 0, item))]
+    for period in periods:
+        pretax = _select_period_candidate(field, rows, period.start, period.end)
+        interest = period.values["interest_expense"]
+        if pretax is None or interest is None:
+            continue
+        period.values[field] = pretax.value + interest
+        period.estimated.append(field)
+        source = _build_source(company, field, pretax, period.start, period.end)
+        other = period.sources["interest_expense"]
+        source.label += " · estimated as pre-tax income + interest expense"
+        source.tag = f"{PRETAX_TAG} + {other.tag}"
+        # The estimate is only known once both figures have been filed.
+        source.filing_date = max(
+            filter(None, (source.filing_date, other.filing_date)), default=None
+        )
+        period.sources[field] = source
+    return any(p.estimated for p in periods)
 
 
 def _collect_warnings(
@@ -373,8 +408,9 @@ def normalize_facts(company: Company, payload: dict, years: int = 5) -> Financia
 
     Returns:
         Chronological annual periods with normalized values, source provenance,
-        and coverage warnings. Missing metrics stay None; only supported USD
-        facts and USD/shares diluted EPS are used.
+        and coverage warnings. Missing metrics stay None, except operating income,
+        which may be estimated and is then marked; only supported USD facts and
+        USD/shares diluted EPS are used.
 
     Raises:
         DataUnavailable: If no supported annual duration facts can anchor a period.
@@ -385,7 +421,14 @@ def normalize_facts(company: Company, payload: dict, years: int = 5) -> Financia
     anchor_field, anchors = _select_annual_anchors(candidates, years)
     splits = _detect_splits(candidates["diluted_shares"])
     periods = [_build_period(company, candidates, start, end, splits) for start, end in anchors]
+    estimated = _estimate_operating_income(company, facts, periods)
     warnings = _collect_warnings(company, anchor_field, periods, years)
+    if estimated:
+        warnings.append(
+            "Operating income is not reported, so it is estimated as pre-tax income + interest "
+            "expense. This can include non-operating items such as investment gains. Operating "
+            "margin and interest cover use the estimate."
+        )
     related = sorted(
         {
             f"{field} ({source.tag})"
