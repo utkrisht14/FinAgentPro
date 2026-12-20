@@ -130,6 +130,8 @@ With `PINECONE_API_KEY` set, passages are stored in your Pinecone account and se
 
 Each 10-K uses roughly 100,000 tokens of Pinecone's free monthly allowance (5 million per model); a large bank's can use three times that. `evals/filing_search.py` checks search quality with 20 real questions.
 
+The chat also searches the management letters of the two latest annual reports to shareholders (SEC form ARS, a PDF). Such a report usually starts with the chief executive's letter and then reprints the 10-K, so only its opening pages are kept, without text the 10-K contains and without a proxy statement. Answers label this text "Management says": it is the company's own view, not audited facts. When a PDF cannot be read, for example because its pages are pictures or its fonts come out as symbols, the answer says so. Some companies, such as Apple, file no separate report; their 10-K is used.
+
 ### Skills, state and memory
 
 Domain instructions live under `finsight/skills/*/SKILL.md`. Deep Agents discovers skill metadata and reads the relevant skill on demand. Separate files cover fundamentals, valuation, filing analysis, risk analysis and financial reporting.

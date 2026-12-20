@@ -228,7 +228,7 @@ def split_passages(text: str, limit: int = PASSAGE_CHARS) -> list[str]:
 
 
 def _is_title(line: str) -> bool:
-    return len(line) < 150 and " | " not in line and line[-1] not in ".;,"
+    return 0 < len(line) < 150 and " | " not in line and line[-1] not in ".;,"
 
 
 def _pieces(line: str, limit: int) -> list[str]:

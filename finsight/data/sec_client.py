@@ -1,6 +1,8 @@
 import re
 from datetime import date, timedelta
 
+from finsight.data.annual_report import LARGEST_PDF, letter, pdf_pages
+from finsight.data.cache import cache_key
 from finsight.data.filing_text import (
     KEY_SECTIONS,
     html_to_text,
@@ -49,6 +51,7 @@ class SecClient:
         )
 
     def filings(self, company: Company) -> list[dict]:
+        """Recent 10-Ks and 10-Qs."""
         return self._rows(company, self._submissions(company).get("recent", {}))
 
     def _submissions(self, company: Company) -> dict:
@@ -56,10 +59,10 @@ class SecClient:
         return self.http.get(url, ttl=3600).get("filings", {})
 
     @staticmethod
-    def _rows(company: Company, table: dict) -> list[dict]:
+    def _rows(company: Company, table: dict, forms=("10-K", "10-Q")) -> list[dict]:
         rows = []
         for i, form in enumerate(table.get("form", [])):
-            if form in ("10-K", "10-Q"):
+            if form in forms:
                 accession = table["accessionNumber"][i]
                 document = table["primaryDocument"][i]
                 rows.append(
@@ -77,7 +80,7 @@ class SecClient:
     def reports(self, company: Company, form: str = "10-K", count: int = 1) -> list[dict]:
         """The latest filings of one form, newest first."""
         submissions = self._submissions(company)
-        rows = [r for r in self._rows(company, submissions.get("recent", {})) if r["form"] == form]
+        rows = self._rows(company, submissions.get("recent", {}), (form,))
         if not rows:
             raise DataUnavailable(
                 f"The SEC lists no recent {form} for {company.ticker}. "
@@ -94,7 +97,7 @@ class SecClient:
                 last = date.fromisoformat(older["filingTo"]) + timedelta(days=15)
                 if any(first <= day <= last for day in due):
                     table = self.http.get(f"https://data.sec.gov/submissions/{older['name']}")
-                    rows += [r for r in self._rows(company, table) if r["form"] == form]
+                    rows += self._rows(company, table, (form,))
             rows.sort(key=lambda r: r["filed"], reverse=True)
         return rows[:count]
 
@@ -119,3 +122,25 @@ class SecClient:
             warnings=warnings,
         )
         return filing, text
+
+    def letter(self, company: Company, row: dict, tenk: dict | None) -> dict:
+        """What an annual report (ARS) adds to its 10-K.
+
+        Returns {"parts": [...], "fiscal_year": ...}, or {"problem": "..."} if the PDF is unreadable.
+
+        The result is kept for 30 days, a failure too, so a PDF is downloaded only once.
+        """
+
+        def read():
+            # A failed download or 10-K is not kept: it may work next time.
+            data = self.http.download(row["url"])
+            if len(data) > LARGEST_PDF:
+                return {"problem": f"it is larger than {LARGEST_PDF // 1_000_000} MB"}
+            filing, known = self.read(company, tenk) if tenk else (None, "")
+            try:
+                parts = letter(pdf_pages(data), known)
+                return {"parts": parts, "fiscal_year": filing and filing.fiscal_year}
+            except DataUnavailable as exc:
+                return {"problem": str(exc)}
+
+        return self.http.cache.remember(cache_key(f"letter:v3:{row['url']}"), read, 30 * 86400)
