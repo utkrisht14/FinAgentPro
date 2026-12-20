@@ -6,6 +6,7 @@ import plotly.express as px
 import streamlit as st
 
 from finsight.agents.chat import answer, persistence_intent
+from finsight.company_search import company_search
 from finsight.comparison_ui import comparison_panel, comparison_target, create_comparison
 from finsight.config import Settings
 from finsight.digest_ui import digest_panel, email_panel
@@ -121,7 +122,7 @@ def main():
             index=0 if settings.mode == "demo" else 1,
         )
         settings.mode = "demo" if mode.startswith("Demo") else "live"
-        ticker = st.text_input("Company ticker", value="MSFT", max_chars=10).strip().upper()
+        ticker = company_search(settings, "Company", "MSFT", key="company")
         years = st.select_slider("Annual periods", options=list(range(3, 11)), value=prefs.years)
         focus = st.multiselect(
             "Research focus",

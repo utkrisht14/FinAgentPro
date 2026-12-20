@@ -17,7 +17,7 @@ uv sync --locked
 uv run --locked streamlit run app.py
 ```
 
-Open the [local dashboard](http://127.0.0.1:8501), keep **Demo · offline** selected, enter `MSFT` and click **Run research →**. Open **Financials** to inspect the annual results, then **Comparison** to compare Microsoft with `GOOGL`. Demo mode runs without an `.env` file, API keys or a model server.
+Open the [local dashboard](http://127.0.0.1:8501), keep **Demo · offline** selected, choose `MSFT` and click **Run research →**. Open **Financials** to inspect the annual results, then **Comparison** to compare Microsoft with `GOOGL`. Demo mode runs without an `.env` file, API keys or a model server.
 
 On Windows, the included launcher keeps both uv's cache and managed Python installation in this project, which also works in restricted workspaces:
 
@@ -171,6 +171,10 @@ Research checkpoints persist after each completed node. Library → Resume a che
 - JSON cache keys include endpoint/parameters/date range; TTL and corruption handling prevent stale or malformed entries from silently acting as valid new responses. SEC requests use throttling and bounded retries.
 
 Primary technical references: [SEC data APIs](https://www.sec.gov/search-filings/edgar-application-programming-interfaces), [Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview), [backends](https://docs.langchain.com/oss/python/deepagents/backends), [LangChain MCP](https://docs.langchain.com/oss/python/langchain/mcp), [yfinance](https://ranaroussi.github.io/yfinance/), [FRED API](https://fred.stlouisfed.org/docs/api/fred/).
+
+## Finding a company
+
+Type a company name or ticker in the **Company** or **Compare with** box and pick a suggestion. Names come from the SEC's official list and are refreshed daily in live mode. Demo mode stays offline and offers only the eight companies it has sample data for. In live mode you can always type a ticker yourself. The list includes some foreign companies that file with the SEC and does not mark them.
 
 ## Scorecard and thesis tracker
 

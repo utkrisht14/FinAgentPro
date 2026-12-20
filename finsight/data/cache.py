@@ -62,11 +62,12 @@ class JsonCache:
         finally:
             connection.close()
 
-    def get(self, key: str):
+    def get(self, key: str, allow_expired: bool = False):
         """Read and decode an unexpired cached value.
 
         Args:
             key: Identifier under which the value was stored.
+            allow_expired: Also return a value whose lifetime has passed.
 
         Returns:
             The decoded JSON value, or None if the key is missing, expired, or
@@ -78,7 +79,7 @@ class JsonCache:
         """
         with self.connect() as db:
             row = db.execute("SELECT expires, body FROM cache WHERE key=?", (key,)).fetchone()
-        if not row or row[0] < time.time():
+        if not row or (row[0] < time.time() and not allow_expired):
             return None
         try:
             return json.loads(row[1])

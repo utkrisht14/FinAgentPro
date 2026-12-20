@@ -1,3 +1,4 @@
+import json
 import logging
 import time
 
@@ -10,6 +11,11 @@ log = logging.getLogger(__name__)
 
 class DataUnavailable(RuntimeError):
     """An upstream dataset is unavailable or invalid."""
+
+
+def request_key(url: str, params: dict | None = None, text: bool = False) -> str:
+    """Cache key under which the response to this request is stored."""
+    return cache_key(url + json.dumps(params or {}, sort_keys=True) + str(text))
 
 
 class CachedHttp:
@@ -26,9 +32,7 @@ class CachedHttp:
         self.last_request = 0.0
 
     def get(self, url: str, *, params: dict | None = None, text: bool = False, ttl=86400):
-        import json
-
-        key = cache_key(url + json.dumps(params or {}, sort_keys=True) + str(text))
+        key = request_key(url, params, text)
 
         def fetch():
             for attempt in range(3):
