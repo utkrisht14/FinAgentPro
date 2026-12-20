@@ -69,7 +69,7 @@ def load(settings, index) -> dict[str, FilingLibrary]:
     for ticker in dict.fromkeys(item["ticker"] for item in QUESTIONS):
         libraries[ticker] = library = FilingLibrary(sec, index, ticker)
         for row in library.missing():
-            kind = "annual report" if row["form"] == "ARS" else "10-K"
+            kind = "annual report" if row["form"] == "ARS" else row["form"]
             try:
                 library.add(row)
                 print(f"Stored {ticker} {kind} filed {row['filed']}", flush=True)
