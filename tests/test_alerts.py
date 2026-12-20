@@ -214,10 +214,14 @@ def test_message_addresses_and_password_handling(tmp_path, gmail):
     send_email(make_settings(tmp_path, alert_email_to=""), "Hello", "Body")
     assert gmail.sent[1]["To"] == "sender@example.com"
     assert PASSWORD not in repr(settings)
-    gmail.error = smtplib.SMTPAuthenticationError(535, b"bad credentials")
-    with pytest.raises(EmailError, match="rejected the sign-in") as caught:
-        send_email(settings, "Hello", "Body")
-    assert "abcd" not in str(caught.value)
+    for error in (
+        smtplib.SMTPAuthenticationError(535, b"bad credentials"),
+        smtplib.SMTPServerDisconnected("Connection unexpectedly closed"),
+    ):
+        gmail.error = error
+        with pytest.raises(EmailError, match="rejected the sign-in") as caught:
+            send_email(settings, "Hello", "Body")
+        assert "abcd" not in str(caught.value)
 
 
 def test_dashboard_test_button(tmp_path, monkeypatch, gmail):

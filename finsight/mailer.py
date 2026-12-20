@@ -35,11 +35,16 @@ def send_email(settings, subject: str, body: str) -> None:
             "smtp.gmail.com", 465, timeout=30, context=ssl.create_default_context()
         ) as server:
             # Google shows app passwords in groups separated by spaces.
-            server.login(message["From"], "".join(settings.gmail_app_password.split()))
+            try:
+                server.login(message["From"], "".join(settings.gmail_app_password.split()))
+            except smtplib.SMTPServerDisconnected as exc:
+                # Gmail can hang up on a wrong password instead of answering.
+                raise smtplib.SMTPAuthenticationError(535, b"disconnected at sign-in") from exc
             server.send_message(message)
     except smtplib.SMTPAuthenticationError as exc:
         raise EmailError(
-            "Gmail rejected the sign-in. Check GMAIL_ADDRESS and GMAIL_APP_PASSWORD in .env."
+            "Gmail rejected the sign-in. Check GMAIL_ADDRESS and GMAIL_APP_PASSWORD in .env. "
+            "It must be a 16-letter app password, not your normal Google password."
         ) from exc
     except smtplib.SMTPRecipientsRefused as exc:
         raise EmailError("Gmail refused the recipient. Check ALERT_EMAIL_TO in .env.") from exc
