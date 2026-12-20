@@ -6,6 +6,7 @@ from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from finsight.agents.evidence import evidence_briefs
 from finsight.agents.models import make_model
 from finsight.agents.research_manager import build_manager, interpret_evidence
 from finsight.data.artifacts import artifact_folder
@@ -219,6 +220,7 @@ def build_research_graph(
                     store,
                     artifact_folder(settings.mode, request.ticker),
                     agent_checkpointer,
+                    evidence_briefs(fundamental, market, filing),
                 )
                 evidence = {
                     "request": request.model_dump(),
@@ -227,7 +229,7 @@ def build_research_graph(
                     "evidence_index": {
                         "fundamental_periods": fundamental.periods if fundamental else [],
                         "filing_sections": risk.source_sections if risk else [],
-                        "instruction": "Delegate evidence inspection to specialists; reuse artifact references.",
+                        "instruction": "Specialists already hold this evidence; delegate with a short task.",
                     },
                     "sources": [{"id": s.id, "label": s.label} for s in sources.values()],
                     "macro": state.get("macro"),
