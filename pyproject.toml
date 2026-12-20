@@ -16,6 +16,7 @@ dependencies = [
   "langgraph-checkpoint-sqlite>=3,<4",
   "mcp>=1.26,<2",
   "pandas>=2.2,<3",
+  "pinecone>=8",
   "plotly>=6,<7",
   "pydantic-settings>=2.8,<3",
   "streamlit>=1.42,<2",

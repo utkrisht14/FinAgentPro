@@ -61,10 +61,12 @@ Edit your local `.env` and fill in the empty quoted placeholders. If it does not
 | `SEC_USER_AGENT` | Your application name and real contact email, required by the SEC adapter |
 | `LLM_PROVIDER` | `ollama` or `openai` |
 | `LLM_MODEL` | A model with tool calling and structured output support |
+| `CHAT_MODEL` | Optional model for the research chat only, such as `gpt-4.1-mini`; blank uses `LLM_MODEL` |
 | `OPENAI_API_KEY` | OpenAI API key for live research and chat |
 | `LLM_API_KEY` | Legacy fallback when `OPENAI_API_KEY` is empty; normally leave blank |
 | `OLLAMA_BASE_URL` | Local Ollama endpoint, default `http://localhost:11434` |
 | `FRED_API_KEY` | Optional key for macro series |
+| `PINECONE_API_KEY` | Optional key for searching 10-K text in the research chat |
 | `GMAIL_ADDRESS` | Gmail account that sends your email alerts; optional |
 | `GMAIL_APP_PASSWORD` | Google app password for that account, not your normal password |
 | `ALERT_EMAIL_TO` | Where alerts go; defaults to `GMAIL_ADDRESS` |
@@ -119,6 +121,14 @@ A small deterministic outer workflow retrieves and validates evidence before int
 - **Synthesis Analyst:** merges specialist findings and preserves missing evidence and disagreement.
 
 The MCP server exposes `get_company_info`, `get_company_filings`, `get_fundamentals`, `get_market_analysis`, `get_filing_evidence`, `read_research_artifact`, `get_macro_series` and `calculate_financial_metrics`. Both offline runs and live runs use a real MCP subprocess. Tools have typed arguments and validated result boundaries. LangChain MCP adapters supply the same tools to the specialists.
+
+### Filing search
+
+In live mode, the research chat can search the company's latest three 10-Ks. The first filing question stores them, which can take a few minutes; later questions reuse them. Every answer links to the 10-K, fiscal year and section it used.
+
+With `PINECONE_API_KEY` set, passages are stored in your Pinecone account and searched by meaning, with the best extra keyword matches added. Each company has its own namespace. Only public filing text and the short search phrases the AI writes are sent. The chat AI cannot open your watchlist or preferences, but a phrase can reflect what you type in the chat, so keep private notes out of your questions. Without a key, a simpler keyword search runs on your computer.
+
+Each 10-K uses roughly 100,000 tokens of Pinecone's free monthly allowance (5 million per model); a large bank's can use three times that. `evals/filing_search.py` checks search quality with 20 real questions.
 
 ### Skills, state and memory
 

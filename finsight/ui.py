@@ -416,10 +416,13 @@ def main():
             st.caption(
                 "Follow-ups use this research run. Live conversations are checkpointed and older messages are summarized when needed."
             )
-            for message in st.session_state.get("chat", []):
+            shown = st.session_state.get("chat", [])
+            for message in shown:
                 with st.chat_message(message["role"]):
                     st.markdown(message["content"])
-            prompt = st.chat_input("Ask about cash flow, margins or the filing evidence…")
+            topics = "cash flow, margins or what the 10-Ks say…"
+            hint = f"Ask a follow-up, or about {topics}" if shown else f"Ask about {topics}"
+            prompt = st.chat_input(hint)
             if prompt:
                 target = comparison_target(prompt, report.company.ticker)
                 if target:
@@ -453,8 +456,15 @@ def main():
                     )
                     queue_action(settings, proposal)
                 try:
-                    with st.spinner("Reviewing the evidence…"):
-                        response = asyncio.run(answer(settings, report, prompt))
+                    with st.status("Reviewing the evidence…") as status:
+                        response = asyncio.run(
+                            answer(
+                                settings,
+                                report,
+                                prompt,
+                                on_status=lambda text, box=status: box.update(label=text),
+                            )
+                        )
                     st.session_state.setdefault("chat", []).extend(
                         [
                             {"role": "user", "content": prompt},

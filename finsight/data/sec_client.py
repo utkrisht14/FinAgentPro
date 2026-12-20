@@ -1,4 +1,5 @@
 import re
+from datetime import date, timedelta
 
 from finsight.data.filing_text import (
     KEY_SECTIONS,
@@ -48,29 +49,62 @@ class SecClient:
         )
 
     def filings(self, company: Company) -> list[dict]:
-        payload = self.http.get(f"https://data.sec.gov/submissions/CIK{company.cik}.json", ttl=3600)
-        recent = payload.get("filings", {}).get("recent", {})
+        return self._rows(company, self._submissions(company).get("recent", {}))
+
+    def _submissions(self, company: Company) -> dict:
+        url = f"https://data.sec.gov/submissions/CIK{company.cik}.json"
+        return self.http.get(url, ttl=3600).get("filings", {})
+
+    @staticmethod
+    def _rows(company: Company, table: dict) -> list[dict]:
         rows = []
-        for i, form in enumerate(recent.get("form", [])):
+        for i, form in enumerate(table.get("form", [])):
             if form in ("10-K", "10-Q"):
-                accession = recent["accessionNumber"][i]
-                document = recent["primaryDocument"][i]
+                accession = table["accessionNumber"][i]
+                document = table["primaryDocument"][i]
                 rows.append(
                     {
                         "form": form,
-                        "filed": recent["filingDate"][i],
+                        "filed": table["filingDate"][i],
                         "accession": accession,
+                        "period": table.get("reportDate", [""] * (i + 1))[i],
                         "url": f"https://www.sec.gov/Archives/edgar/data/{int(company.cik)}/"
                         f"{accession.replace('-', '')}/{document}",
                     }
                 )
         return rows
 
+    def reports(self, company: Company, form: str = "10-K", count: int = 1) -> list[dict]:
+        """The latest filings of one form, newest first."""
+        submissions = self._submissions(company)
+        rows = [r for r in self._rows(company, submissions.get("recent", {})) if r["form"] == form]
+        if not rows:
+            raise DataUnavailable(
+                f"The SEC lists no recent {form} for {company.ticker}. "
+                "This can happen after a company changes its registration."
+            )
+        rows.sort(key=lambda r: r["filed"], reverse=True)
+        if form == "10-K" and len(rows) < count:
+            # Banks file so much that last year's 10-K is in an older list. There can be dozens,
+            # so open only the lists around the date when a 10-K is due.
+            newest = date.fromisoformat(rows[0]["filed"])
+            due = [newest - timedelta(days=365 * year) for year in range(1, count)]
+            for older in submissions.get("files", []):
+                first = date.fromisoformat(older["filingFrom"]) - timedelta(days=15)
+                last = date.fromisoformat(older["filingTo"]) + timedelta(days=15)
+                if any(first <= day <= last for day in due):
+                    table = self.http.get(f"https://data.sec.gov/submissions/{older['name']}")
+                    rows += [r for r in self._rows(company, table) if r["form"] == form]
+            rows.sort(key=lambda r: r["filed"], reverse=True)
+        return rows[:count]
+
     def filing(self, company: Company, form: str = "10-K") -> tuple[Filing, str]:
-        candidates = [r for r in self.filings(company) if r["form"] == form]
-        if not candidates:
-            raise DataUnavailable(f"No recent {form} filing found for {company.ticker}.")
-        row = max(candidates, key=lambda r: r["filed"])
+        return self.read(company, self.reports(company, form)[0])
+
+    def read(self, company: Company, row: dict) -> tuple[Filing, str]:
+        """Download one filing listed by reports()."""
+        form = row["form"]
+        row = {key: value for key, value in row.items() if key != "period"}
         html = self.http.get(row["url"], text=True, ttl=30 * 86400)
         text = html_to_text(html)
         found = split_sections(text, form)

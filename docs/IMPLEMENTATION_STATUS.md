@@ -7,7 +7,8 @@ This table tracks the local research workflow and its verification.
 | uv environment and reproducible lock | Implemented | pyproject.toml, uv.lock, start.ps1 |
 | Configuration / models / logging | Implemented | finsight/config.py, models/, logging_config.py |
 | SEC, market and optional FRED adapters | Implemented, mocked/offline verification | data/ |
-| Filing sections and search passages | Implemented, unit tested; passages not yet used by search | data/filing_text.py |
+| Filing sections and search passages | Implemented, unit tested | data/filing_text.py |
+| 10-K search in chat (Pinecone or offline keywords) | Implemented, tested offline | search/, agents/chat.py, evals/ |
 | Deterministic financial analytics | Implemented, unit tested | tools/calculations.py |
 | One Finance MCP server | Implemented, real stdio integration tested | mcp/ |
 | Main Deep Agent and static specialists | Implemented, scripted model integration tested | agents/ |
