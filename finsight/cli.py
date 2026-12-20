@@ -4,10 +4,12 @@ import json
 
 from finsight.config import Settings
 from finsight.logging_config import configure_logging
+from finsight.memory.manager import MemoryManager
 from finsight.models.schemas import ResearchRequest
 from finsight.reports.generator import render_report
 from finsight.runtime import run_research
 from finsight.workflows.comparison import create_comparison, render_comparison
+from finsight.workflows.digest import render_digest, run_digest
 from finsight.workflows.research import route_question
 
 
@@ -21,11 +23,18 @@ def main():
     parser.add_argument("--question", default="Analyse this company for long-term investment.")
     parser.add_argument("--focus", nargs="+", choices=["fundamentals", "market", "risk", "macro"])
     parser.add_argument("--compare", help="Peer ticker to compare with this research")
+    parser.add_argument(
+        "--digest", action="store_true", help="Check followed companies and print what changed"
+    )
     args = parser.parse_args()
     settings = Settings()
     if args.mode:
         settings.mode = args.mode
     configure_logging()
+    if args.digest:
+        run_digest(settings)
+        print(render_digest(MemoryManager(settings.data_dir), settings.mode == "demo"))
+        return
     report = run_research(
         settings,
         None

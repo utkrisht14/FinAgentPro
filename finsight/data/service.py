@@ -54,6 +54,13 @@ class FinanceService:
             ticker, years
         )
 
+    def filings(self, ticker) -> list[dict]:
+        """Recent 10-K and 10-Q filings, without downloading their text."""
+        if self.settings.mode == "demo":
+            filing, _ = demo.filing(Company.valid_ticker(ticker))
+            return [filing.model_dump(mode="json", include={"form", "filed", "accession", "url"})]
+        return self.sec.filings(self.company(ticker))
+
     def filing(self, ticker, form="10-K"):
         if form not in ("10-K", "10-Q"):
             raise ValueError("Use 10-K or 10-Q.")

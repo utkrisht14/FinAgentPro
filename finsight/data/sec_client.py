@@ -21,7 +21,7 @@ class SecClient:
         if row is None:
             raise DataUnavailable(f"Ticker {ticker} was not found in the SEC company directory.")
         cik = str(row["cik_str"]).zfill(10)
-        metadata = self.http.get(f"https://data.sec.gov/submissions/CIK{cik}.json")
+        metadata = self.http.get(f"https://data.sec.gov/submissions/CIK{cik}.json", ttl=3600)
         return Company(
             ticker=ticker,
             name=metadata.get("name", row["title"]),
@@ -31,10 +31,12 @@ class SecClient:
         )
 
     def facts(self, company: Company) -> dict:
-        return self.http.get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{company.cik}.json")
+        return self.http.get(
+            f"https://data.sec.gov/api/xbrl/companyfacts/CIK{company.cik}.json", ttl=3600
+        )
 
     def filings(self, company: Company) -> list[dict]:
-        payload = self.http.get(f"https://data.sec.gov/submissions/CIK{company.cik}.json")
+        payload = self.http.get(f"https://data.sec.gov/submissions/CIK{company.cik}.json", ttl=3600)
         recent = payload.get("filings", {}).get("recent", {})
         rows = []
         for i, form in enumerate(recent.get("form", [])):

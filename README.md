@@ -174,11 +174,23 @@ Primary technical references: [SEC data APIs](https://www.sec.gov/search-filings
 
 Select up to 10 annual periods in the sidebar for a longer history. Older share counts and EPS are adjusted for splits inferred from later SEC restatements, and the adjustment is noted on the source. A large share-count jump that cannot be explained this way is reported as unavailable, not as dilution.
 
-**My thesis** stores why you are interested, the risks, a review date and conditions such as "Operating margin at least 20%". Each research run for that company refreshes the figures, and measurable conditions show as holding, broken or can't tell. Written conditions are for you to check. The decision journal keeps dated entries with your reasoning, confidence and the scorecard at the time. The app never edits or deletes an entry; add a new one to correct it. Saving needs approval, and demo notes are kept apart from live ones. Checks run only when you run research; there are no background alerts.
+**My thesis** stores why you are interested, the risks, a review date and conditions such as "Operating margin at least 20%". Each research run for that company refreshes the figures, and measurable conditions show as holding, broken or can't tell. Written conditions are for you to check. The decision journal keeps dated entries with your reasoning, confidence and the scorecard at the time. The app never edits or deletes an entry; add a new one to correct it. Saving needs approval, and demo notes are kept apart from live ones. Checks run only when you run research; there are no background alerts. The digest below also refreshes them.
+
+## Watchlist digest
+
+The **Digest** tab checks every company on your watchlist, or with a thesis not marked as passed, and shows only what changed: new 10-K and 10-Q filings, thesis conditions that broke or recovered, scorecard rating changes, new or cleared red flags, weekly price moves of 10% or more, and overdue thesis reviews. It uses fixed rules and no LLM.
+
+The first check of a company only records a starting point. If a provider is unavailable, the digest says what it couldn't check and keeps the last known figures, so an outage is not reported as a change. Conditions on valuation multiples report at most one change a week. Annual conditions and ratings normally change only after a 10-K. Run a check from the tab, or from a terminal:
+
+```powershell
+uv run finsight --digest --mode live
+```
+
+Checks run only when you start them; scheduling and email are not included yet.
 
 ## Dashboard
 
-The workspace includes Overview, Scorecard, My Thesis, Financials, Market & Valuation, Filing Risks, Research Chat, Agent Activity, Sources, Library and Comparison. Reports export as Markdown or JSON; the financial table also exports CSV. Screenshots of the running demo are in `docs/screenshots/`.
+The workspace includes Overview, Scorecard, My Thesis, Digest, Financials, Market & Valuation, Filing Risks, Research Chat, Agent Activity, Sources, Library and Comparison. Reports export as Markdown or JSON; the financial table also exports CSV. Screenshots of the running demo are in `docs/screenshots/`.
 
 ![FinSight synthetic demo](docs/screenshots/demo-overview.png)
 
