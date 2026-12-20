@@ -5,6 +5,8 @@ from bs4 import BeautifulSoup
 from finsight.data.http import CachedHttp, DataUnavailable
 from finsight.models.schemas import Company, Filing
 
+DIRECTORY_URL = "https://www.sec.gov/files/company_tickers.json"
+
 
 class SecClient:
     def __init__(self, http: CachedHttp, user_agent: str):
@@ -14,9 +16,13 @@ class SecClient:
             )
         self.http = http
 
+    def directory(self) -> dict:
+        """Every company name and ticker the SEC lists."""
+        return self.http.get(DIRECTORY_URL)
+
     def company(self, ticker: str) -> Company:
         ticker = Company.valid_ticker(ticker)
-        mapping = self.http.get("https://www.sec.gov/files/company_tickers.json")
+        mapping = self.directory()
         row = next((v for v in mapping.values() if v["ticker"].upper() == ticker), None)
         if row is None:
             raise DataUnavailable(f"Ticker {ticker} was not found in the SEC company directory.")

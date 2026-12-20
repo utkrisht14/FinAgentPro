@@ -4,6 +4,7 @@ import re
 import pandas as pd
 import streamlit as st
 
+from finsight.company_search import company_search
 from finsight.errors import error_message
 from finsight.models.schemas import Company
 from finsight.workflows.comparison import ComparisonReport, create_comparison, render_comparison
@@ -46,8 +47,11 @@ def comparison_panel(settings, report):
     st.caption(
         f"Current research: {report.company.ticker}. Annual reporting dates remain visible, including differences in fiscal calendars."
     )
-    peer = st.text_input(
-        "Peer ticker", value="GOOGL" if report.company.ticker != "GOOGL" else "MSFT"
+    peer = company_search(
+        settings,
+        "Compare with",
+        "GOOGL" if report.company.ticker != "GOOGL" else "MSFT",
+        key=f"peer:{report.company.ticker}",
     )
     if st.button("Compare companies", type="primary"):
         try:
