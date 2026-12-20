@@ -1,7 +1,8 @@
 from finsight.config import Settings
 
 
-def make_model(settings: Settings):
+def make_model(settings: Settings, timeout: int = 60, retries: int = 2):
+    """Research steps are short, so a stuck one is retried soon. Chat answers can be longer."""
     if settings.llm_provider == "ollama":
         from langchain_ollama import ChatOllama
 
@@ -20,6 +21,6 @@ def make_model(settings: Settings):
         model=settings.llm_model,
         api_key=api_key,
         temperature=0,
-        timeout=60,  # Normal answers take up to about 35 seconds; retry stuck ones sooner.
-        max_retries=2,
+        timeout=timeout,  # Normal research steps take up to about 35 seconds.
+        max_retries=retries,
     )

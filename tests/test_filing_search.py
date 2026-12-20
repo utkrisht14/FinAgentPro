@@ -375,7 +375,7 @@ async def test_chat_answer_cites_the_filing_and_never_sees_the_watchlist(tmp_pat
     memory = MemoryManager(tmp_path)
     memory.sync_store()
     model = ScriptedChatModel()
-    monkeypatch.setattr(chat, "make_model", lambda _: model)
+    monkeypatch.setattr(chat, "make_model", lambda *_, **__: model)
     monkeypatch.setattr(chat, "make_index", lambda _: KeywordIndex())
     monkeypatch.setattr(chat, "FinanceService", lambda _: SimpleNamespace(sec=FakeSec()))
     report = ResearchReport(

@@ -147,7 +147,9 @@ def _link(source: dict) -> str:
 async def answer(settings, report: ResearchReport, question: str, on_status=None):
     if report.demo:
         return demo_answer(report, question)
-    model = make_model(settings)
+    # Writing an answer from several filing passages took over a minute with gpt-5.5. Wait longer
+    # instead of repeating it: every attempt is paid for.
+    model = make_model(settings, timeout=240, retries=0)
     folder = artifact_folder("live", report.request.ticker)  # Demo reports returned above.
 
     @tool
