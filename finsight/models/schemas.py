@@ -229,6 +229,7 @@ class Filing(Model):
         filed: Filing date.
         accession: SEC accession identifier.
         url: Source filing URL.
+        fiscal_year: Fiscal year the company gives the filing; None if unknown.
         sections: Section names mapped to extracted text; defaults to empty.
         artifact: Reference to offloaded filing text; defaults to None.
         warnings: Extraction or coverage limitations; defaults to an empty list.
@@ -240,10 +241,37 @@ class Filing(Model):
     filed: date
     accession: str
     url: str
+    fiscal_year: int | None = None
     sections: dict[str, str] = Field(default_factory=dict)
     artifact: str | None = None
     warnings: list[str] = Field(default_factory=list)
     demo: bool = False
+
+
+class Passage(Model):
+    """A short piece of a filing for search, with everything needed to cite it.
+
+    Args:
+        id: Unique source identifier: filing, section and position.
+        ticker: Company stock symbol.
+        form: SEC form the text comes from.
+        fiscal_year: Fiscal year the company gives the filing; None if unknown.
+        filed: Filing date.
+        accession: SEC accession identifier.
+        section: Name of the section holding the text.
+        url: Source filing URL.
+        text: The passage itself.
+    """
+
+    id: str
+    ticker: str
+    form: Literal["10-K", "10-Q"]
+    fiscal_year: int | None = None
+    filed: date
+    accession: str
+    section: str
+    url: str
+    text: str
 
 
 class Finding(Model):
