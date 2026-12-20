@@ -88,7 +88,12 @@ def test_artifact_can_be_read_by_the_path_given_to_the_ai(tmp_path):
     name = service.offload("filing text", ".txt")
     assert service.read_artifact(name)["text"] == "filing text"
     assert service.read_artifact(f"/artifacts/{name}")["text"] == "filing text"
-    for path in ("/artifacts/../db/memory.sqlite", "../x.txt", "/artifacts/", "C:/Windows/win.ini"):
+    for path in (
+        "/artifacts/../db/memory.sqlite",
+        "../x.txt",
+        "/artifacts/",
+        str(tmp_path / "outside.txt"),
+    ):
         with pytest.raises(ValueError, match="must stay within"):
             service.read_artifact(path)
 
