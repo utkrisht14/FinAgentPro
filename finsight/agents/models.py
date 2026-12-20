@@ -20,6 +20,6 @@ def make_model(settings: Settings):
         model=settings.llm_model,
         api_key=api_key,
         temperature=0,
-        timeout=120,
+        timeout=60,  # Normal answers take up to about 35 seconds; retry stuck ones sooner.
         max_retries=2,
     )
