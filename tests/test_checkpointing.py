@@ -12,10 +12,10 @@ async def test_checkpointed_research_resume_without_refetch(tmp_path, monkeypatc
     run_id = str(uuid.uuid4())
     report = await research(settings, ResearchRequest(ticker="MSFT"), run_id=run_id)
     assert report.fundamental and report.market and report.risk
-    artifacts = list((tmp_path / "artifacts").iterdir())
+    artifacts = list((tmp_path / "artifacts").rglob("*.*"))
     reloaded = await research(settings, run_id=run_id)
     assert reloaded.model_dump() == report.model_dump()
-    assert list((tmp_path / "artifacts").iterdir()) == artifacts
+    assert list((tmp_path / "artifacts").rglob("*.*")) == artifacts
     assert "SYNTHETIC DEMO" in render_report(reloaded)
 
 

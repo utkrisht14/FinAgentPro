@@ -5,6 +5,7 @@ import uuid
 
 from finsight.config import Settings
 from finsight.data import demo
+from finsight.data.artifacts import artifact_folder
 from finsight.data.cache import JsonCache
 from finsight.data.fred_client import FredClient
 from finsight.data.http import CachedHttp
@@ -69,7 +70,7 @@ class FinanceService:
             if self.settings.mode == "demo"
             else self.sec.filing(self.company(ticker), form)
         )
-        filing.artifact = self.offload(text, ".txt")
+        filing.artifact = self.offload(ticker, text, ".txt")
         return filing
 
     def macro(self, name):
@@ -81,12 +82,14 @@ class FinanceService:
             }
         return FredClient(CachedHttp(self.cache), self.settings.fred_api_key).series(name)
 
-    def offload(self, data, suffix=".json") -> str:
-        path = self.settings.data_dir / "artifacts" / f"{uuid.uuid4().hex}{suffix}"
+    def offload(self, ticker, data, suffix=".json") -> str:
+        folder = artifact_folder(self.settings.mode, ticker)
+        path = self.settings.data_dir / "artifacts" / folder / f"{uuid.uuid4().hex}{suffix}"
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(
             data if isinstance(data, str) else json.dumps(data, indent=2), encoding="utf-8"
         )
-        return path.name
+        return f"{folder}/{path.name}"
 
     def read_artifact(self, artifact: str, offset: int = 0, limit: int = 12000) -> dict:
         root = (self.settings.data_dir / "artifacts").resolve()

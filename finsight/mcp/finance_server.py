@@ -31,7 +31,7 @@ def get_fundamentals(ticker: str, years: int = 5) -> dict:
     dataset = service().financials(ticker, years)
     return {
         "analysis": fundamental_metrics(dataset).model_dump(mode="json"),
-        "artifact": service().offload(dataset.model_dump(mode="json")),
+        "artifact": service().offload(ticker, dataset.model_dump(mode="json")),
     }
 
 
@@ -50,7 +50,7 @@ def get_market_analysis(ticker: str, years: int = 5) -> dict:
         analysis.warnings.append(f"Valuation inputs unavailable: {str(exc)[:250]}")
     return {
         "analysis": analysis.model_dump(mode="json"),
-        "artifact": service().offload(dataset.model_dump(mode="json")),
+        "artifact": service().offload(ticker, dataset.model_dump(mode="json")),
     }
 
 
@@ -93,7 +93,7 @@ def calculate_financial_metrics(artifact: str) -> dict:
     import json
 
     root = service().settings.data_dir / "artifacts"
-    path = (root / artifact).resolve()
+    path = (root / artifact.removeprefix("/artifacts/")).resolve()
     if not path.is_relative_to(root.resolve()):
         raise ValueError("Invalid artifact path.")
     dataset = FinancialDataset.model_validate(json.loads(path.read_text(encoding="utf-8")))

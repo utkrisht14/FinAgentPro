@@ -13,5 +13,5 @@ async def test_real_mcp_stdio_boundary(tmp_path):
         assert len(result["analysis"]["periods"]) == 3
         artifact = tmp_path / "artifacts" / result["artifact"]
         assert json.loads(artifact.read_text())["demo"] is True
-        tools = await client.agent_tools()
+        tools = await client.agent_tools("demo", "MSFT")
         assert "get_filing_evidence" in {tool.name for tool in tools}

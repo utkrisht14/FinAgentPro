@@ -22,8 +22,8 @@ The executive summary is a brief interpretation; put supporting factual claims i
 Return the requested structured research narrative, including explicit limitations."""
 
 
-def build_manager(model, tools, data_dir, store, checkpointer=None):
-    backend = build_backend(data_dir, store)
+def build_manager(model, tools, data_dir, store, folder, checkpointer=None):
+    backend = build_backend(data_dir, store, folder)
     return create_deep_agent(
         model=model,
         tools=[],

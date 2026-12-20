@@ -129,8 +129,8 @@ Domain instructions live under `finsight/skills/*/SKILL.md`. Deep Agents discove
 | LangGraph state / `StateBackend` | Current request, plan, outputs, temporary `/research/` notes, offloaded tool messages | One research/chat thread, recovered via checkpoints |
 | SQLite application memory | Approved watchlist, preferences, saved research reports, theses and journal entries; latest figures for thesis checks | Across threads |
 | `StoreBackend` at `/memories/` | Approved profile projected into the persistent SQLite LangGraph store | Across threads |
-| `FilesystemBackend` at `/artifacts/` | Full financial datasets, daily prices and filing text | Local artifacts |
-| `FilesystemBackend` at `/reports/` | Approved Markdown report exports | Until an approved deletion |
+| `FilesystemBackend` at `/artifacts/<mode>-<ticker>/` | Full financial datasets, daily prices and filing text; a run sees only its own company and data mode | Local artifacts |
+| `runtime/reports/` | Approved Markdown report exports; not readable by agents | Until an approved deletion |
 | `FilesystemBackend` at `/skills/` | Packaged domain instructions | Read-only to agents |
 
 `CompositeBackend` routes those paths. Persistent routes deny agent filesystem writes; `/research/` remains writable scratch space. SQLite memory is authoritative, and the StoreBackend profile is a projection of approved preferences/watchlist. The app is single-user; it is not an authenticated multi-tenant service.
