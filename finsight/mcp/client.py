@@ -39,7 +39,11 @@ class FinanceMCP:
         return [json.loads(text) for text in texts]
 
     async def agent_tools(self):
-        return await load_mcp_tools(self.session)
+        tools = await load_mcp_tools(self.session)
+        for tool in tools:
+            # Tell the AI what went wrong so it can correct itself; do not end the run.
+            tool.handle_tool_error = True
+        return tools
 
 
 @asynccontextmanager

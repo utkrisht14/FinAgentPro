@@ -90,9 +90,12 @@ class FinanceService:
 
     def read_artifact(self, artifact: str, offset: int = 0, limit: int = 12000) -> dict:
         root = (self.settings.data_dir / "artifacts").resolve()
-        path = (root / artifact).resolve()
+        # The AI is given paths such as /artifacts/name.txt.
+        path = (root / artifact.removeprefix("/artifacts/")).resolve()
         if not path.is_relative_to(root) or path == root:
             raise ValueError("Artifact path must stay within the research directory.")
+        if not path.is_file():
+            raise ValueError("Artifact not found. Use a reference supplied with the evidence.")
         text = path.read_text(encoding="utf-8")
         offset = max(0, offset)
         limit = max(1, min(limit, 16000))
