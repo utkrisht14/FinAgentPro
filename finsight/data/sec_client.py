@@ -67,6 +67,7 @@ class SecClient:
                         "form": form,
                         "filed": table["filingDate"][i],
                         "accession": accession,
+                        "period": table.get("reportDate", [""] * (i + 1))[i],
                         "url": f"https://www.sec.gov/Archives/edgar/data/{int(company.cik)}/"
                         f"{accession.replace('-', '')}/{document}",
                     }
@@ -103,6 +104,7 @@ class SecClient:
     def read(self, company: Company, row: dict) -> tuple[Filing, str]:
         """Download one filing listed by reports()."""
         form = row["form"]
+        row = {key: value for key, value in row.items() if key != "period"}
         html = self.http.get(row["url"], text=True, ttl=30 * 86400)
         text = html_to_text(html)
         found = split_sections(text, form)

@@ -19,13 +19,19 @@ class FilingLibrary:
         self.index = index
         self.company = sec.company(ticker)
 
+        self.recent: list[dict] = []
+
     def missing(self) -> list[dict]:
         """Recent 10-Ks that still need to be stored, newest first."""
+        self.recent = self.sec.reports(self.company, "10-K", YEARS)
         return [
-            row
-            for row in self.sec.reports(self.company, "10-K", YEARS)
-            if not self.index.has(self.company.ticker, row["accession"])
+            row for row in self.recent if not self.index.has(self.company.ticker, row["accession"])
         ]
+
+    def coverage(self) -> str:
+        """Which 10-Ks the search covers, so "latest" can be read correctly."""
+        periods = [f"fiscal year ending {row['period'] or 'unknown'}" for row in self.recent]
+        return "Searchable 10-Ks, newest first: " + "; ".join(periods) + "."
 
     def add(self, row: dict) -> None:
         self.index.store(make_passages(*self.sec.read(self.company, row)))

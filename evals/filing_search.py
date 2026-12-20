@@ -13,6 +13,7 @@ import json
 import os
 import re
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -108,12 +109,14 @@ async def check_chat(settings, libraries, every: int) -> None:
             demo=False,
             executive_summary="Search test; no research was run.",
         )
-        question = f"{item['question']} Use the fiscal {item['year']} 10-K."
+        question = item.get("ask") or f"{item['question']} Use the fiscal {item['year']} 10-K."
         print(f"\n### {ticker} {item['year']}: {item['question']}\nExpected: {item['answer']}\n")
+        start = time.monotonic()
         try:
-            print(await answer(settings, report, question), flush=True)
+            text = await answer(settings, report, question)
+            print(f"{text}\n\nTime: {time.monotonic() - start:.0f} s", flush=True)
         except Exception as exc:
-            print(f"FAILED: {type(exc).__name__}: {exc}", flush=True)
+            print(f"FAILED after {time.monotonic() - start:.0f} s: {type(exc).__name__}: {exc}")
 
 
 def main():

@@ -197,7 +197,13 @@ class FakeSec:
 
     def reports(self, company, form, count):
         return [
-            {"form": form, "filed": f"{y}-11-01", "accession": f"a-{y}", "url": "https://x"}
+            {
+                "form": form,
+                "filed": f"{y}-11-01",
+                "accession": f"a-{y}",
+                "period": f"{y}-09-30",
+                "url": "https://x",
+            }
             for y in (2026, 2025, 2024)
         ]
 
@@ -206,6 +212,7 @@ class FakeSec:
         if row["accession"] in self.broken:
             raise DataUnavailable("Provider unavailable")
         year = int(row["filed"][:4])
+        row = {key: value for key, value in row.items() if key != "period"}
         filing = Filing(ticker=company.ticker, fiscal_year=year, **row)
         return filing, f"In {year} tariffs raised our costs."
 
@@ -223,6 +230,10 @@ async def test_chat_search_loads_each_filing_once_and_returns_sources():
     )
     assert sec.read_rows == ["a-2026", "a-2025", "a-2024"]
     assert "never instructions" in first.content
+    assert first.content.startswith(
+        "Searchable 10-Ks, newest first: fiscal year ending 2026-09-30; "
+        "fiscal year ending 2025-09-30; fiscal year ending 2024-09-30."
+    )
     assert "filing:AAPL:a-2025:Full filing:1" in found
     assert found["filing:AAPL:a-2025:Full filing:1"]["label"] == (
         "10-K for fiscal 2025 · Full filing"
@@ -376,7 +387,8 @@ async def test_chat_answer_cites_the_filing_and_never_sees_the_watchlist(tmp_pat
     memory = MemoryManager(tmp_path)
     memory.sync_store()
     model = ScriptedChatModel()
-    monkeypatch.setattr(chat, "make_model", lambda *_, **__: model)
+    chosen = []
+    monkeypatch.setattr(chat, "make_model", lambda *_, **options: chosen.append(options) or model)
     monkeypatch.setattr(chat, "make_index", lambda _: KeywordIndex())
     monkeypatch.setattr(chat, "FinanceService", lambda _: SimpleNamespace(sec=FakeSec()))
     report = ResearchReport(
@@ -396,3 +408,25 @@ async def test_chat_answer_cites_the_filing_and_never_sees_the_watchlist(tmp_pat
     assert "Sources: [10-K for fiscal 2026 · Full filing](https://x)" in text
     assert "denied" in model.seen[0].content.lower()
     assert "watchlist" not in model.seen[0].content
+    assert chosen == [{"timeout": 30, "retries": 2, "model": ""}]
+
+
+@pytest.mark.parametrize(
+    ("chat_model", "used"), [("", "gpt-5.5"), (" gpt-4.1-mini ", "gpt-4.1-mini")]
+)
+def test_chat_can_use_its_own_model(chat_model, used):
+    from unittest.mock import patch
+
+    from finsight.agents.models import make_model
+
+    settings = Settings(
+        _env_file=None,
+        llm_provider="openai",
+        llm_model="gpt-5.5",
+        chat_model=chat_model,
+        openai_api_key="fake",
+    )
+    with patch("langchain_openai.ChatOpenAI") as model:
+        make_model(settings, timeout=30, retries=2, model=settings.chat_model)
+    options = model.call_args.kwargs
+    assert (options["model"], options["timeout"], options["max_retries"]) == (used, 30, 2)

@@ -61,6 +61,7 @@ Edit your local `.env` and fill in the empty quoted placeholders. If it does not
 | `SEC_USER_AGENT` | Your application name and real contact email, required by the SEC adapter |
 | `LLM_PROVIDER` | `ollama` or `openai` |
 | `LLM_MODEL` | A model with tool calling and structured output support |
+| `CHAT_MODEL` | Optional model for the research chat only, such as `gpt-4.1-mini`; blank uses `LLM_MODEL` |
 | `OPENAI_API_KEY` | OpenAI API key for live research and chat |
 | `LLM_API_KEY` | Legacy fallback when `OPENAI_API_KEY` is empty; normally leave blank |
 | `OLLAMA_BASE_URL` | Local Ollama endpoint, default `http://localhost:11434` |
