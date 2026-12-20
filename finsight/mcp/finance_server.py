@@ -101,6 +101,10 @@ def calculate_financial_metrics(artifact: str) -> dict:
 
 
 def main():
+    if Settings().mode == "live":
+        # Load this before the server starts reading stdin. On Windows, loading its native
+        # libraries (NumPy) during a blocked stdin read freezes the process for good.
+        import yfinance  # noqa: F401
     mcp.run(transport="stdio")
 
 
