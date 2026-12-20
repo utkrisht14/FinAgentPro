@@ -467,11 +467,15 @@ async def test_management_letters_are_searchable_and_labelled():
         "The annual report filed 2025-12-01 is missing: the PDF could not be read because its "
         "pages are pictures without text"
     ]
-    assert "filed 2025-12-01 (could not be read)" in result.content
+    assert "filed 2025-12-01, for the fiscal year ending 2025-09-30 (could not be read)" in (
+        result.content
+    )
 
     library = FilingLibrary(sec, index, "NVDA")
     library.missing()
-    assert [p.form for p in library.search("tariffs", document="10-K")] == ["10-K"] * 3
+    assert [(p.form, p.fiscal_year) for p in library.search("tariffs", document="10-K")] == [
+        ("10-K", 2026)
+    ]
     assert library.search("tariffs", document="annual report") == []
 
 
@@ -483,7 +487,9 @@ def test_a_report_that_repeats_the_10k_adds_nothing():
     for row in library.missing():
         library.add(row)
     assert not index.has("KO", "ars-2026")
-    assert "filed 2026-12-01 (only repeats the 10-K, nothing to search)" in library.coverage()
+    assert "fiscal year ending 2026-09-30 (only repeats the 10-K, nothing to search)" in (
+        library.coverage()
+    )
 
 
 def test_a_company_without_annual_reports_says_so():
@@ -539,3 +545,48 @@ def test_a_letter_is_read_once_and_a_lasting_problem_is_kept(tmp_path, monkeypat
         with pytest.raises(DataUnavailable):
             client.letter(company, {"url": "https://sec/offline.pdf"}, tenk)
     assert len(downloads) == 4
+
+
+def test_letter_findings_are_always_labelled_as_managements_view():
+    sources = {
+        "l:1": {"label": "Annual report for fiscal 2026 · Management says", "url": "https://p"},
+        "k:1": {"label": "10-K for fiscal 2026 · Risk Factors", "url": "https://x"},
+    }
+    findings = [
+        {"text": "AI factories make intelligence.", "kind": "source_fact", "source_ids": ["l:1"]},
+        {"text": "Management says demand is strong.", "kind": "source_fact", "source_ids": ["l:1"]},
+        {"text": "Export rules are a risk.", "kind": "source_fact", "source_ids": ["k:1"]},
+    ]
+    text = format_answer(AnalystNotes(findings=findings), sources, [])
+    assert "· Management says: AI factories make intelligence." in text
+    assert "· Management says demand is strong." in text
+    assert "· Export rules are a risk." in text
+
+
+def test_a_letter_search_without_a_year_uses_the_newest_letter():
+    old, new = (
+        passage("AI factories", ticker="NVDA", accession=f"ars-{y}", year=y).model_copy(
+            update={"form": "ARS", "section": "Management says"}
+        )
+        for y in (2025, 2026)
+    )
+    index = SimpleNamespace(search=lambda *_, **__: [old, new])
+    library = FilingLibrary(FakeSec(), index, "NVDA")
+    assert library.search("AI factories", document="annual report") == [new]
+    assert library.search("AI factories", fiscal_year=2025, document="annual report") == [old, new]
+
+
+async def test_a_letter_search_without_annual_reports_uses_the_10k():
+    tool = filing_search_tool(lambda: FilingLibrary(FakeSec(), KeywordIndex(), "AAPL"), {}, [])
+    result = await search(tool, "tariffs", document="annual report")
+    assert result.content.startswith(
+        "No annual report can be searched, so these are 10-K passages."
+    )
+    assert "10-K for fiscal 2026" in result.content
+
+
+async def test_the_10k_fallback_uses_the_newest_10k():
+    tool = filing_search_tool(lambda: FilingLibrary(FakeSec(), KeywordIndex(), "AAPL"), {}, [])
+    result = await search(tool, "tariffs", document="annual report")
+    assert "10-K for fiscal 2026" in result.content
+    assert "10-K for fiscal 2025" not in result.content

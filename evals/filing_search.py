@@ -19,6 +19,7 @@ from pathlib import Path
 
 from finsight.agents.chat import answer
 from finsight.config import Settings
+from finsight.data.http import DataUnavailable
 from finsight.data.service import FinanceService
 from finsight.models.schemas import ResearchReport, ResearchRequest
 from finsight.search.index import (
@@ -68,8 +69,12 @@ def load(settings, index) -> dict[str, FilingLibrary]:
     for ticker in dict.fromkeys(item["ticker"] for item in QUESTIONS):
         libraries[ticker] = library = FilingLibrary(sec, index, ticker)
         for row in library.missing():
-            library.add(row)
-            print(f"Stored {ticker} 10-K filed {row['filed']}", flush=True)
+            kind = "annual report" if row["form"] == "ARS" else "10-K"
+            try:
+                library.add(row)
+                print(f"Stored {ticker} {kind} filed {row['filed']}", flush=True)
+            except DataUnavailable as exc:  # The chat reports this too and carries on.
+                print(f"Skipped {ticker} {kind} filed {row['filed']}: {exc}", flush=True)
     return libraries
 
 

@@ -16,6 +16,7 @@ from finsight.agents.evidence import SpecialistCalls
 from finsight.agents.models import make_model
 from finsight.agents.specialists import AnalystNotes
 from finsight.backends.factory import build_backend, read_only_persistent_paths
+from finsight.data.annual_report import SECTION
 from finsight.data.artifacts import artifact_folder
 from finsight.data.service import FinanceService
 from finsight.errors import error_message
@@ -104,6 +105,12 @@ def filing_search_tool(open_library, found: dict, problems: list[str], on_status
             loading = loading or asyncio.ensure_future(load())  # Parallel searches load once.
             library = await loading
             report_status("Searching the filings…")
+            note = ""
+            if document == "annual report" and not library.letters():
+                document, note = (
+                    "10-K",
+                    "No annual report can be searched, so these are 10-K passages. ",
+                )
             passages = await asyncio.to_thread(library.search, query, fiscal_year, document)
         except Exception as exc:
             problem = f"Filing search is unavailable: {error_message(exc)}"
@@ -111,7 +118,7 @@ def filing_search_tool(open_library, found: dict, problems: list[str], on_status
                 problems.append(problem)
             return problem, {}
         report_status("Writing the answer…")
-        coverage = library.coverage()
+        coverage = note + library.coverage()
         if not passages:
             return f"No passage found. Try other words or another year. {coverage}", {}
         sources = {p.id: {"label": describe(p), "url": p.url} for p in passages}
@@ -141,8 +148,13 @@ def format_answer(notes: AnalystNotes, sources: dict[str, dict], problems: list[
     lines = []
     for finding in notes.findings:
         links = dict.fromkeys(_link(sources[source_id]) for source_id in finding.source_ids)
+        text = finding.text
+        # The company's own view, not audited facts: say so whatever the AI wrote.
+        from_letter = any(sources[i]["label"].endswith(SECTION) for i in finding.source_ids)
+        if from_letter and not text.lower().startswith(SECTION.lower()):
+            text = f"{SECTION}: {text}"
         lines.append(
-            f"**{finding.kind.replace('_', ' ')}** · {finding.text}\n\nSources: {'; '.join(links)}"
+            f"**{finding.kind.replace('_', ' ')}** · {text}\n\nSources: {'; '.join(links)}"
         )
     lines.extend(f"Limit: {item}" for item in [*notes.limitations, *problems])
     return "\n\n".join(lines).replace("$", r"\$")  # Two $ signs would show as a formula.
@@ -204,9 +216,10 @@ async def answer(settings, report: ResearchReport, question: str, on_status=None
             "For anything the company says about its business, risks, strategy, debt, legal cases or "
             "other text, call search_filings first; it covers the latest three 10-Ks and the "
             "management letters of recent annual reports. To compare years, search each year "
-            "separately. 'Latest' means the newest searchable 10-K. Name the fiscal year in the "
-            "finding. Annual-report passages are management's own view, not audited facts: start "
-            "each finding based on them with 'Management says'. "
+            "separately. 'Latest' means the newest searchable 10-K or annual report. Name the "
+            "fiscal year in the finding. Annual-report passages are management's own view, not "
+            "audited facts. If no annual report can be searched, say so once and answer from the "
+            "10-K. "
             f"Read offloaded files under /artifacts/{folder}/ only if search is not enough. "
             "Do not do financial arithmetic. Never predict prices or say whether to buy or sell. "
             "Never infer causality from numerical trends alone. All factual statements need "

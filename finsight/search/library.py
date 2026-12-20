@@ -47,19 +47,31 @@ class FilingLibrary:
         text = "Searchable 10-Ks, newest first: " + "; ".join(periods) + "."
         if not self.reports:
             return text + " The company sends no separate annual report to shareholders."
-        reports = [
-            f"filed {row['filed']}"
-            + (f" ({self.notes[row['accession']]})" if row["accession"] in self.notes else "")
-            for row in self.reports
-        ]
-        return f"{text} Annual reports with the management letter: {'; '.join(reports)}."
+        reports = []
+        for row in self.reports:
+            tenk = self._tenk(row)
+            year = (
+                f", for the fiscal year ending {tenk['period']}" if tenk and tenk["period"] else ""
+            )
+            note = f" ({self.notes[row['accession']]})" if row["accession"] in self.notes else ""
+            reports.append(f"filed {row['filed']}{year}{note}")
+        return (
+            f"{text} Annual reports with the management letter, newest first: {'; '.join(reports)}."
+        )
+
+    def letters(self) -> list[dict]:
+        """Annual reports whose management letter can be searched."""
+        return [row for row in self.reports if row["accession"] not in self.notes]
+
+    def _tenk(self, report: dict) -> dict | None:
+        """The 10-K an annual report goes with: the latest one filed before it."""
+        return next((row for row in self.recent if row["filed"] <= report["filed"]), None)
 
     def add(self, row: dict) -> None:
         if row["form"] != "ARS":
             self.index.store(make_passages(*self.sec.read(self.company, row)))
             return
-        tenk = next((r for r in self.recent if r["filed"] <= row["filed"]), None)
-        result = self.sec.letter(self.company, row, tenk)
+        result = self.sec.letter(self.company, row, self._tenk(row))
         if "problem" in result:
             self.notes[row["accession"]] = "could not be read"
             raise DataUnavailable(f"the PDF could not be read because {result['problem']}")
@@ -84,6 +96,11 @@ class FilingLibrary:
         )
         if any(passage.ticker != self.company.ticker for passage in found):
             raise ValueError("Search returned another company's filing.")
+        if document and fiscal_year is None and found:
+            # A chosen document without a year means the newest one: letters repeat themes
+            # each year, and a search falling back to the 10-K should not pick an old one.
+            newest = max(passage.fiscal_year or 0 for passage in found)
+            found = [passage for passage in found if (passage.fiscal_year or 0) == newest]
         return found
 
 
