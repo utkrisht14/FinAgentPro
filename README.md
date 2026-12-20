@@ -97,7 +97,7 @@ For a hosted model, set `LLM_PROVIDER=openai`, your chosen `LLM_MODEL`, and `OPE
 flowchart TD
     UI[Streamlit controls, dashboard and chat] --> WF[Checkpointed LangGraph research workflow]
     WF --> MCP[MCP client / stdio Finance server]
-    MCP --> SEC[SEC submissions, facts and filing HTML]
+    MCP --> SEC[SEC submissions, facts, filing HTML and annual-report PDFs]
     MCP --> YF[Replaceable Yahoo market adapter]
     MCP --> FRED[Optional FRED adapter]
     MCP --> CALC[Validated deterministic Python analytics]
