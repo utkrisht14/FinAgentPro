@@ -118,20 +118,32 @@ def test_keyword_search_puts_the_best_match_first():
     assert index.search("AAPL", "zebra") == []
 
 
-def test_pinecone_weighs_meaning_and_keywords_and_stores_in_batches():
+def test_pinecone_adds_keyword_matches_after_meaning_and_stores_in_batches():
     client = FakePinecone()
-    index = PineconeIndex(client, meaning_weight=0.75)
+    index = PineconeIndex(client)
     index.store([passage(f"text {i}", number=i) for i in range(BATCH + 1)])
     assert client.created[0]["metric"] == "dotproduct"
-    assert [len(texts) for _, texts, kind in client.embedded if kind == "passage"] == [
-        BATCH,
-        BATCH,
-        1,
-        1,
-    ]
+    sizes = [len(texts) for _, texts, kind in client.embedded if kind == "passage"]
+    assert sizes == [BATCH, BATCH, 1, 1]
     assert len(index.search("AAPL", "phones", limit=100)) == BATCH + 1  # No marker among them.
-    assert client.queries[0]["vector"] == [1.5, 0.0]
-    assert client.queries[0]["sparse_vector"] == {"indices": [1], "values": [1.0]}
+
+    client.queries.clear()
+    original = client.query
+
+    def keywords_find_others(**request):
+        result = original(**request | {"top_k": 100})
+        if "sparse_vector" in request:
+            result.matches.reverse()
+        return SimpleNamespace(matches=result.matches[: request["top_k"]])
+
+    index._index.query = keywords_find_others
+    found = [p.text for p in index.search("AAPL", "phones")]
+    assert found == [f"text {i}" for i in (*range(6), BATCH, BATCH - 1)]
+    meaning, keywords = client.queries
+    assert meaning["vector"] == [2.0, 0.0]
+    assert "sparse_vector" not in meaning
+    assert keywords["vector"] == [0.0, 0.0]
+    assert keywords["sparse_vector"] == {"indices": [1], "values": [4.0]}
 
 
 def test_interrupted_filing_is_not_marked_as_stored():

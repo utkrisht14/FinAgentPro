@@ -17,7 +17,9 @@ DENSE_MODEL = "llama-text-embed-v2"  # Finds similar meaning.
 SPARSE_MODEL = "pinecone-sparse-english-v0"  # Finds matching keywords.
 DIMENSION = 1024
 BATCH = 48
-MEANING_WEIGHT = 0.75  # 1 searches by meaning only, 0 by keywords only.
+# Keyword matches only add passages. Mixing both scores into one ranking pushed good matches
+# out: see evals/filing_search.py.
+BY_MEANING, BY_KEYWORDS = 6, 2
 
 
 class FilingIndex(Protocol):
@@ -36,7 +38,7 @@ class FilingIndex(Protocol):
         *,
         fiscal_year: int | None = None,
         form: str | None = None,
-        limit: int = 6,
+        limit: int = BY_MEANING + BY_KEYWORDS,
     ) -> list[Passage]:
         """The best matching passages of one company, best first."""
 
@@ -54,7 +56,7 @@ class KeywordIndex:
         first = passages[0]
         self.filings.setdefault(first.ticker, {})[first.accession] = list(passages)
 
-    def search(self, ticker, query, *, fiscal_year=None, form=None, limit=6):
+    def search(self, ticker, query, *, fiscal_year=None, form=None, limit=BY_MEANING + BY_KEYWORDS):
         passages = [
             passage
             for filing in self.filings.get(ticker, {}).values()
@@ -82,9 +84,8 @@ def _words(text: str) -> list[str]:
 class PineconeIndex:
     """Search by meaning and keywords together. Each company has its own namespace."""
 
-    def __init__(self, client, meaning_weight: float = MEANING_WEIGHT):
+    def __init__(self, client):
         self.client = client
-        self.meaning_weight = meaning_weight
         self._index = None
 
     @property
@@ -143,27 +144,41 @@ class PineconeIndex:
                 return
             time.sleep(1)
 
-    def search(self, ticker, query, *, fiscal_year=None, form=None, limit=6):
+    def search(self, ticker, query, *, fiscal_year=None, form=None, limit=BY_MEANING + BY_KEYWORDS):
+        by_keywords = limit * BY_KEYWORDS // (BY_MEANING + BY_KEYWORDS)
+        return self.combined(
+            ticker, query, limit - by_keywords, by_keywords, fiscal_year=fiscal_year, form=form
+        )
+
+    def combined(self, ticker, query, by_meaning, by_keywords, *, fiscal_year=None, form=None):
+        """Closest passages by meaning, then the best keyword matches not already among them."""
         (dense,), (sparse,) = self._embed([query], "query")
         conditions = {"kind": "passage", "fiscal_year": fiscal_year, "form": form}
-        weight = self.meaning_weight
-        result = self._call(
-            self.index.query,
-            namespace=ticker,
-            top_k=limit,
-            vector=[value * weight for value in dense],
-            sparse_vector={
-                "indices": sparse["indices"],
-                "values": [value * (1 - weight) for value in sparse["values"]],
-            },
-            filter={key: {"$eq": value} for key, value in conditions.items() if value is not None},
-            include_metadata=True,
-        )
+        options = {
+            "namespace": ticker,
+            "filter": {key: {"$eq": value} for key, value in conditions.items() if value},
+            "include_metadata": True,
+        }
         passages = []
-        for match in result.matches:
-            fields = {key: value for key, value in match.metadata.items() if key != "kind"}
-            passages.append(Passage(id=match.id, **fields))
+        if by_meaning:
+            passages = self._passages(vector=dense, top_k=by_meaning, **options)
+        if by_keywords and sparse["indices"]:
+            known = {passage.id for passage in passages}
+            matches = self._passages(
+                vector=[0.0] * len(dense),
+                sparse_vector=sparse,
+                top_k=by_meaning + by_keywords,
+                **options,
+            )
+            passages += [p for p in matches if p.id not in known][:by_keywords]
         return passages
+
+    def _passages(self, **request) -> list[Passage]:
+        result = self._call(self.index.query, **request)
+        return [
+            Passage(id=match.id, **{k: v for k, v in match.metadata.items() if k != "kind"})
+            for match in result.matches
+        ]
 
     def _embed(self, texts: list[str], kind: str) -> tuple[list, list]:
         embed = self.client.inference.embed

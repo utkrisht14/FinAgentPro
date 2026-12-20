@@ -20,11 +20,17 @@ from finsight.agents.chat import answer
 from finsight.config import Settings
 from finsight.data.service import FinanceService
 from finsight.models.schemas import ResearchReport, ResearchRequest
-from finsight.search.index import KeywordIndex, PineconeIndex, make_index
+from finsight.search.index import (
+    BY_KEYWORDS,
+    BY_MEANING,
+    KeywordIndex,
+    PineconeIndex,
+    make_index,
+)
 from finsight.search.library import FilingLibrary
 
 QUESTIONS = json.loads((Path(__file__).parent / "questions.json").read_text(encoding="utf-8"))
-LIMIT = 6
+LIMIT = BY_MEANING + BY_KEYWORDS
 
 
 def rank(passages, pattern: str) -> int | None:
@@ -43,10 +49,10 @@ def score(name: str, find) -> None:
     )
 
 
-def rerank(client, item, passages):
+def rerank(client, query: str, passages):
     result = client.inference.rerank(
         "bge-reranker-v2-m3",
-        item["question"],
+        query,
         [{"id": str(i), "text": p.text} for i, p in enumerate(passages)],
         top_n=LIMIT,
         return_documents=False,
@@ -66,23 +72,30 @@ def load(settings, index) -> dict[str, FilingLibrary]:
     return libraries
 
 
-def check_search(libraries, index) -> None:
-    def find(item, limit=LIMIT, engine=index):
-        return engine.search(
-            item["ticker"], item["question"], fiscal_year=item["year"], limit=limit
-        )
+def check_search(index) -> None:
+    for style in ("question", "phrase"):  # As a person asks, and as the AI searches.
+        print(f"\nSearching with each {style}")
 
-    if isinstance(index, KeywordIndex):
-        for item in QUESTIONS:
-            filings = index.filings[item["ticker"]].values()
-            year = [p for filing in filings for p in filing if p.fiscal_year == item["year"]]
-            assert rank(year, item["answer"]), f"Answer not in the filing: {item['question']}"
-        score("offline keywords", find)
-        return
-    for weight in (1.0, 0.75, 0.5, 0.25, 0.0):
-        engine = PineconeIndex(index.client, meaning_weight=weight)
-        score(f"meaning weight {weight}", lambda item, e=engine: find(item, engine=e))
-    score("default + reranking", lambda i: rerank(index.client, i, find(i, limit=20)))
+        def find(item, style=style, by_meaning=BY_MEANING, by_keywords=BY_KEYWORDS):
+            return index.combined(
+                item["ticker"], item[style], by_meaning, by_keywords, fiscal_year=item["year"]
+            )
+
+        if isinstance(index, KeywordIndex):
+            score(
+                "offline keywords",
+                lambda i, s=style: index.search(i["ticker"], i[s], fiscal_year=i["year"]),
+            )
+            continue
+        score("meaning only", lambda i, f=find: f(i, by_meaning=LIMIT, by_keywords=0))
+        score("keywords only", lambda i, f=find: f(i, by_meaning=0, by_keywords=LIMIT))
+        score("both, as in the app", find)
+        score(
+            "both + reranking",
+            lambda i, f=find, s=style: rerank(
+                index.client, i[s], f(i, by_meaning=15, by_keywords=5)
+            ),
+        )
 
 
 async def check_chat(settings, libraries, every: int) -> None:
@@ -122,7 +135,7 @@ def main():
     if options.chat:
         asyncio.run(check_chat(settings, libraries, options.every))
     else:
-        check_search(libraries, index)
+        check_search(index)
 
 
 if __name__ == "__main__":
