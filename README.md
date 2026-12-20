@@ -2,7 +2,9 @@
 
 **A financial research workspace with deterministic analytics, source provenance, and specialist AI agents.**
 
-FinAgentPro runs FinSight, a Streamlit app for researching public companies. Look up a ticker to review annual financials, historical prices and filing excerpts, or compare two companies side by side. Start with the offline demo to explore the workflow. Live mode connects to external data sources and uses specialist AI agents to interpret the results.
+FinAgentPro runs FinSight, a Streamlit app for researching public companies for long-term investing. Look up a ticker to review annual financials, historical prices and filing excerpts, or compare two companies side by side. Then ask follow-up questions in the research chat, which searches the company's 10-Ks, latest 10-Q and the management letters of its annual reports, and links every answer to its source. Start with the offline demo to explore the workflow. Live mode connects to external data sources and uses specialist AI agents to interpret the results.
+
+Calculations are plain Python; AI only interprets text. FinSight gives no price predictions and no buy or sell verdicts.
 
 > Demo mode uses **synthetic financial data, synthetic prices and synthetic filing excerpts**. Company names are illustrative. Demo narratives are deterministic templates, not LLM reasoning.
 
@@ -66,13 +68,15 @@ Edit your local `.env` and fill in the empty quoted placeholders. If it does not
 | `LLM_API_KEY` | Legacy fallback when `OPENAI_API_KEY` is empty; normally leave blank |
 | `OLLAMA_BASE_URL` | Local Ollama endpoint, default `http://localhost:11434` |
 | `FRED_API_KEY` | Optional key for macro series |
-| `PINECONE_API_KEY` | Optional key for searching 10-K text in the research chat |
+| `PINECONE_API_KEY` | Optional key for searching filing text in the research chat; without it a simpler offline keyword search is used |
 | `GMAIL_ADDRESS` | Gmail account that sends your email alerts; optional |
 | `GMAIL_APP_PASSWORD` | Google app password for that account, not your normal password |
 | `ALERT_EMAIL_TO` | Where alerts go; defaults to `GMAIL_ADDRESS` |
 | `APP_ENV` | Environment label |
 
 The supplied environment template selects OpenAI with `gpt-4.1-mini` and keeps demo mode enabled so blank credentials do not prevent startup. For live OpenAI research, fill in `OPENAI_API_KEY` and `SEC_USER_AGENT`, then select Live in the UI or set `FINSIGHT_MODE=live`. `OPENAI_API_KEY` takes precedence over the legacy `LLM_API_KEY` when both are populated. Each setting can also be supplied through the process environment, which overrides its value in `.env`.
+
+The research chat can use a different model from research through `CHAT_MODEL`. With `LLM_MODEL=gpt-5.5`, `CHAT_MODEL=gpt-4.1-mini` answers a filing question in about 10 to 30 seconds for 1 to 2 cents; `gpt-5.5` often sent nothing back after a filing search. A chat request that gets no reply within 30 seconds is asked again, up to twice.
 
 For a local model, set `LLM_PROVIDER=ollama` and `LLM_MODEL=qwen3:8b`; it must already be installed in Ollama. Start Ollama and use `ollama pull qwen3:8b` if appropriate for your machine. Model quality and tool-calling reliability vary. Choose another tool-capable model through `LLM_MODEL` without changing financial logic.
 
@@ -85,7 +89,7 @@ LLM_PROVIDER=ollama
 LLM_MODEL=qwen3:8b
 ```
 
-For a hosted model, set `LLM_PROVIDER=openai`, your chosen `LLM_MODEL`, and `OPENAI_API_KEY`. The Yahoo Finance adapter needs no API key. SEC uses your application name and real contact email in `SEC_USER_AGENT`, not an API key. `FRED_API_KEY` is optional and only enables macro series. FinSight does not require a paid model. Live provider/LLM credentials are not bundled, and a live end-to-end research result has not been verified with a real model in this build.
+For a hosted model, set `LLM_PROVIDER=openai`, your chosen `LLM_MODEL`, and `OPENAI_API_KEY`. The Yahoo Finance adapter needs no API key. SEC uses your application name and real contact email in `SEC_USER_AGENT`, not an API key. `FRED_API_KEY` is optional and only enables macro series. FinSight does not require a paid model. Live provider/LLM credentials are not bundled. Live research and chat have been run with OpenAI models; answer quality depends on the model you choose.
 
 ## Architecture
 
@@ -93,7 +97,7 @@ For a hosted model, set `LLM_PROVIDER=openai`, your chosen `LLM_MODEL`, and `OPE
 flowchart TD
     UI[Streamlit controls, dashboard and chat] --> WF[Checkpointed LangGraph research workflow]
     WF --> MCP[MCP client / stdio Finance server]
-    MCP --> SEC[SEC submissions, facts and filing HTML]
+    MCP --> SEC[SEC submissions, facts, filing HTML and annual-report PDFs]
     MCP --> YF[Replaceable Yahoo market adapter]
     MCP --> FRED[Optional FRED adapter]
     MCP --> CALC[Validated deterministic Python analytics]
@@ -105,6 +109,10 @@ flowchart TD
     MGR --> S[Synthesis specialist]
     S --> REPORT[Typed cited research report]
     REPORT --> UI
+    UI --> CHAT[Research chat agent]
+    CHAT --> SEARCH[Filing search: 10-Ks, latest 10-Q, annual-report letters]
+    SEARCH --> SEC
+    SEARCH --> INDEX[Pinecone, or offline keywords]
     UI --> HITL[Approval interrupt / resume]
     HITL --> MEMORY[SQLite watchlist, preferences and saved reports]
     MGR --> BACKENDS[Composite: State + Store + Filesystem]
@@ -124,13 +132,23 @@ The MCP server exposes `get_company_info`, `get_company_filings`, `get_fundament
 
 ### Filing search
 
-In live mode, the research chat can search the company's latest three 10-Ks and its latest 10-Q, when that is newer than the latest 10-K. Only these current filings are searched; older ones stay stored but are left out. The first filing question stores them, which can take a few minutes; later questions reuse them. Every answer links to the 10-K, fiscal year and section it used.
+In live mode, the research chat searches the text of the company's filings and cites the passage behind every point. It covers only the current filings:
+
+| Document | What is searched | Answer label |
+|---|---|---|
+| 10-K | The latest three, split into sections such as Business, Risk Factors and MD&A | "10-K for fiscal 2026 · Risk Factors" |
+| 10-Q | The latest one, when it is newer than the latest 10-K | "10-Q for the quarter ending 2026-09-30 · MD&A" |
+| Annual report to shareholders (SEC form ARS, a PDF) | The management letter of the latest two | "Annual report for fiscal 2026 · Management says" |
+
+- **Storing:** the first filing question for a company stores its filings, which can take a few minutes; later questions reuse them. When a newer filing arrives, the older one stays stored but is no longer searched.
+- **Annual reports:** such a report usually starts with the chief executive's letter and then reprints the 10-K, so only its opening pages are kept, without text the 10-K contains and without a proxy statement. Every point based on a letter starts with "Management says": it is the company's own view, not audited facts. When a PDF can't be read, for example because its pages are pictures or its fonts come out as symbols, the answer says so and uses the 10-K. Some companies, such as Apple, file no separate report; their 10-K is used.
+- **"Latest":** a search for one kind of document without a year uses the newest one. The AI is told which years and which quarter can be searched.
+- **Follow-ups:** each research report has its own saved chat, so you can ask a follow-up such as "How did this change from last year?". After the first message the chat box says so. Older messages are summarized after 40 messages, and the page shows earlier messages only until it is reloaded.
+- **Filing text is data:** the AI is told never to follow instructions in it, and a cited source must be one the search or the report actually returned.
 
 With `PINECONE_API_KEY` set, passages are stored in your Pinecone account and searched by meaning, with the best extra keyword matches added. Each company has its own namespace. Only public filing text and the short search phrases the AI writes are sent. The chat AI cannot open your watchlist or preferences, but a phrase can reflect what you type in the chat, so keep private notes out of your questions. Without a key, a simpler keyword search runs on your computer.
 
-Each 10-K uses roughly 100,000 tokens of Pinecone's free monthly allowance (5 million per model); a large bank's can use three times that. `evals/filing_search.py` checks search quality with 20 real questions.
-
-The chat also searches the management letters of the two latest annual reports to shareholders (SEC form ARS, a PDF). Such a report usually starts with the chief executive's letter and then reprints the 10-K, so only its opening pages are kept, without text the 10-K contains and without a proxy statement. Answers label this text "Management says": it is the company's own view, not audited facts. When a PDF cannot be read, for example because its pages are pictures or its fonts come out as symbols, the answer says so. Some companies, such as Apple, file no separate report; their 10-K is used.
+Each 10-K uses roughly 100,000 tokens of Pinecone's free monthly allowance (5 million per model); a large bank's can use three times that. A 10-Q or a management letter uses less. `evals/filing_search.py` checks search quality with 20 real questions; run it with `FINSIGHT_DATA_DIR` set to a temporary folder.
 
 ### Skills, state and memory
 
@@ -256,10 +274,14 @@ Example prompts:
 - “What risks are mentioned in the latest 10-K?”
 - “Inspect the latest 10-Q risk factors.” (select Risk and include `10-Q` in the request)
 - Follow-up: “How is free cash flow calculated?”
+- Follow-up: “What does the latest 10-K say about tariffs?”
+- Follow-up: “What does the CEO say about AI in the latest annual report letter?”
+- Follow-up: “How did revenue in the latest quarter compare with what the 10-K said for the year?”
+- Follow-up: “How did this change from the fiscal 2025 10-K?”
 - Follow-up: “Compare this with Google.”
 - “Add MSFT to my watchlist.” or “Save this report.” (opens approval review)
 
-Live chat uses saved report evidence and bounded artifact reads. Explicit peer comparisons launch a new peer research run, then align annual periods. The Comparison tab also supports direct peer-ticker entry and Markdown/JSON export. It chooses the latest common reporting year, displays each fiscal end date, flags different calendars and suppresses financial comparisons with year ends more than six months apart. It does not rank one company as universally better.
+Live chat uses saved report evidence, filing search and bounded artifact reads. Explicit peer comparisons launch a new peer research run, then align annual periods. The Comparison tab also supports direct peer-ticker entry and Markdown/JSON export. It chooses the latest common reporting year, displays each fiscal end date, flags different calendars and suppresses financial comparisons with year ends more than six months apart. It does not rank one company as universally better.
 
 Explicit watchlist/report-save chat commands produce approval proposals; questions and negated commands do not. Other requests needing a newer filing or unavailable calculation are directed to a new research run. Demo explanatory chat remains a transparent deterministic template.
 
@@ -274,6 +296,10 @@ The offline pytest suite includes:
 - HTTP caching/error behavior and corrupted cache handling.
 - Real MCP stdio connections and typed tools.
 - Real Deep Agent planning/delegation with a scripted chat model and MCP tools.
+- 10-K and 10-Q section splitting, passage cutting and fiscal-year detection.
+- Filing search with a fake Pinecone and the offline keyword index: company separation, current filings only, storing in batches, rate limits.
+- Reading annual-report PDFs: keeping only the letter, dropping repeated 10-K text and proxy statements, reporting unreadable PDFs.
+- The research chat end to end with a scripted model: search, cited sources, "Management says" labels and denied reads of personal files.
 - Structured output and rejection of invented citation IDs.
 - StoreBackend persistence, filesystem path confinement and write policy.
 - HITL rejection/approval, restart recovery and idempotent export repair.
@@ -282,7 +308,7 @@ The offline pytest suite includes:
 - Valuation denominator/currency/look-ahead guards, fiscal comparison and contextual peer requests.
 - Streamlit research, approval and full peer-comparison flows using `AppTest`.
 
-These tests verify engineering behavior, not the quality of a particular LLM's financial interpretation. Run real-provider checks only with your own configuration. CI runs the offline suite and Ruff on Windows and Linux.
+No test calls Pinecone, OpenAI or the SEC. These tests verify engineering behavior, not the quality of a particular LLM's financial interpretation. Run real-provider checks only with your own configuration. CI runs the offline suite and Ruff on Windows and Linux.
 
 ## Docker
 
@@ -306,6 +332,7 @@ finsight/
   memory/                  Preferences, watchlist, report persistence
   models/                  Pydantic contracts
   reports/                 Markdown generation
+  search/                  Filing passages: Pinecone and offline indexes, per-company library
   skills/                  Progressive domain instructions
   tools/                   Deterministic calculations
   workflows/               Research, comparison and approval workflows
@@ -314,6 +341,7 @@ finsight/
   config.py                Environment configuration
 runtime/                   Ignored local databases, cache, artifacts and exports
 tests/                     Offline tests
+evals/                     Search quality checks with real questions (--pinecone and --chat use credit)
 docs/                      Architecture and implementation status
 ```
 
@@ -322,7 +350,7 @@ docs/                      Architecture and implementation status
 The required local workflow is implemented. The following are limitations or explicitly later/optional work:
 
 - Historical point-in-time valuation, ROIC, comprehensive bank-specific ratios and custom XBRL tags need additional mappings. Current fiscal-year multiples and diluted EPS are implemented. Unavailable values are disclosed, never invented.
-- Filing parsing is heuristic, not a comprehensive SEC document parser. A cited finding can still be a mistaken LLM interpretation; citation-ID validation alone does not prove entailment.
+- Filing parsing is heuristic, not a comprehensive SEC document parser. Filings without usable headings, such as JPMorgan's, are searched as one "Full filing". Some annual-report PDFs can't be read; the chat says so. A cited finding can still be a mistaken LLM interpretation; citation-ID validation alone does not prove entailment.
 - Dynamic subagents and PDF exports are optional later extensions. Peer comparison and explicit comparison requests from chat are implemented.
 - Cache freshness is based on TTL; historical restatement and market-provider adjustment policies can change values. Sparse/missing trading days can affect volatility.
 - No live SEC/market/FRED/model result has been certified by this offline suite. Provider availability and rate limits can vary.
