@@ -1,5 +1,28 @@
-from finsight.models.schemas import ResearchReport
+from finsight.models.schemas import ResearchReport, Scorecard
 from finsight.tools.calculations import FORMULAS
+
+
+def render_scorecard(card: Scorecard) -> list[str]:
+    lines = ["", "## Business quality scorecard", ""]
+    if card.unavailable_reason:
+        return lines + [card.unavailable_reason]
+    lines += [
+        f"Fixed rules applied to annual figures, {card.first_period} to {card.last_period}. "
+        "Not a recommendation.",
+        "",
+        "| Area | Area rating | Check | Result | Outcome |",
+        "|---|---|---|---|---|",
+    ]
+    for area in card.areas:
+        for check in area.checks:
+            lines.append(
+                f"| {area.name} | {area.rating} | {check.name} | {check.detail} | {check.status} |"
+            )
+    lines += ["", "### Red flags", ""]
+    lines += [f"- **{f.name}**: {f.detail}" for f in card.red_flags] or ["- None found."]
+    if card.unchecked_flags:
+        lines.append(f"- Not checked, data missing: {', '.join(card.unchecked_flags)}")
+    return lines
 
 
 def render_report(report: ResearchReport) -> str:
@@ -16,6 +39,8 @@ def render_report(report: ResearchReport) -> str:
         "## Research plan",
     ]
     lines.extend(f"- {step}" for step in report.plan)
+    if report.scorecard:
+        lines += render_scorecard(report.scorecard)
     if report.fundamental:
         f = report.fundamental
         lines += [

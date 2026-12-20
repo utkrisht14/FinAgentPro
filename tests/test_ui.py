@@ -22,3 +22,38 @@ def test_dashboard_offline_research_and_approval(tmp_path, monkeypatch):
     assert not app.exception
     assert app.session_state["comparison"]["right_ticker"] == "GOOGL"
     assert len(app.session_state["comparison"]["rows"]) >= 9
+
+
+def test_scorecard_thesis_and_journal_flow(tmp_path, monkeypatch):
+    from finsight.memory.manager import MemoryManager
+
+    monkeypatch.setenv("FINSIGHT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("FINSIGHT_MODE", "demo")
+    app = AppTest.from_file("../app.py", default_timeout=60).run()
+
+    def click(label):
+        next(b for b in app.button if b.label == label).click().run()
+        assert not app.exception
+
+    def write(label, text):
+        next(t for t in app.text_area if t.label == label).set_value(text)
+
+    app.sidebar.select_slider[0].set_value(10)
+    click("Run research →")
+    assert any(s.value == "Business quality scorecard" for s in app.subheader)
+    assert app.session_state["report"]["scorecard"]["first_period"] == "2016-12-31"
+
+    click("Save thesis…")
+    assert any("Write why" in e.value for e in app.error)
+    write("Why are you interested?", "Strong recurring demand")
+    click("Save thesis…")
+    click("Approve")
+    memory = MemoryManager(tmp_path)
+    assert memory.theses(demo=True)[0].reason == "Strong recurring demand"
+
+    write("Reasoning", "Waiting for a lower price")
+    click("Add to journal…")
+    click("Approve")
+    entry = memory.journal("MSFT", True)[0]
+    assert entry.scorecard.ratings["Growth"]
+    assert any("Waiting for a lower price" in t.value for t in app.text)

@@ -124,7 +124,7 @@ Domain instructions live under `finsight/skills/*/SKILL.md`. Deep Agents discove
 | Storage | What belongs there | Lifetime |
 |---|---|---|
 | LangGraph state / `StateBackend` | Current request, plan, outputs, temporary `/research/` notes, offloaded tool messages | One research/chat thread, recovered via checkpoints |
-| SQLite application memory | Approved watchlist, preferences and saved research reports | Across threads |
+| SQLite application memory | Approved watchlist, preferences, saved research reports, theses and journal entries; latest figures for thesis checks | Across threads |
 | `StoreBackend` at `/memories/` | Approved profile projected into the persistent SQLite LangGraph store | Across threads |
 | `FilesystemBackend` at `/artifacts/` | Full financial datasets, daily prices and filing text | Local artifacts |
 | `FilesystemBackend` at `/reports/` | Approved Markdown report exports | Until an approved deletion |
@@ -140,7 +140,7 @@ Domain instructions live under `finsight/skills/*/SKILL.md`. Deep Agents discove
 
 ### HITL and recovery
 
-Watchlist changes, preference saves, report saves/overwrites and report deletion go through a separate LangGraph approval graph:
+Watchlist changes, preference saves, report saves/overwrites, report deletion, thesis changes and journal entries go through a separate LangGraph approval graph:
 
 1. Store an interrupt containing the exact proposed action.
 2. Display a concrete review in the UI.
@@ -168,9 +168,17 @@ Research checkpoints persist after each completed node. Library → Resume a che
 
 Primary technical references: [SEC data APIs](https://www.sec.gov/search-filings/edgar-application-programming-interfaces), [Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview), [backends](https://docs.langchain.com/oss/python/deepagents/backends), [LangChain MCP](https://docs.langchain.com/oss/python/langchain/mcp), [yfinance](https://ranaroussi.github.io/yfinance/), [FRED API](https://fred.stlouisfed.org/docs/api/fred/).
 
+## Scorecard and thesis tracker
+
+**Scorecard** rates five areas (growth, profitability, cash quality, financial strength, shareholder treatment) as Strong, Mixed, Weak or Not enough data. Each rating comes from fixed rules in `finsight/tools/scorecard.py`; no LLM is involved, and every check shows its threshold and SEC sources. Red flags are listed separately, along with any that could not be checked. There is deliberately no overall score or buy/sell verdict. Thresholds are general rules of thumb, and normal levels vary by industry. Banks, insurers, brokers, lenders and REITs are not rated.
+
+Select up to 10 annual periods in the sidebar for a longer history. Older share counts and EPS are adjusted for splits inferred from later SEC restatements, and the adjustment is noted on the source. A large share-count jump that cannot be explained this way is reported as unavailable, not as dilution.
+
+**My thesis** stores why you are interested, the risks, a review date and conditions such as "Operating margin at least 20%". Each research run for that company refreshes the figures, and measurable conditions show as holding, broken or can't tell. Written conditions are for you to check. The decision journal keeps dated entries with your reasoning, confidence and the scorecard at the time. The app never edits or deletes an entry; add a new one to correct it. Saving needs approval, and demo notes are kept apart from live ones. Checks run only when you run research; there are no background alerts.
+
 ## Dashboard
 
-The workspace includes Overview, Financials, Market & Valuation, Filing Risks, Research Chat, Agent Activity, Sources, Library and Comparison. Reports export as Markdown or JSON; the financial table also exports CSV. Screenshots of the running demo are in `docs/screenshots/`.
+The workspace includes Overview, Scorecard, My Thesis, Financials, Market & Valuation, Filing Risks, Research Chat, Agent Activity, Sources, Library and Comparison. Reports export as Markdown or JSON; the financial table also exports CSV. Screenshots of the running demo are in `docs/screenshots/`.
 
 ![FinSight synthetic demo](docs/screenshots/demo-overview.png)
 
@@ -194,6 +202,8 @@ The offline pytest suite includes:
 
 - Arithmetic edge cases, missing fields, annual-period and price validation.
 - SEC restatement handling and provenance.
+- Scorecard ratings, red flags, missing-data handling and stock-split adjustment.
+- Thesis condition checks, demo/live separation and the append-only journal.
 - HTTP caching/error behavior and corrupted cache handling.
 - Real MCP stdio connections and typed tools.
 - Real Deep Agent planning/delegation with a scripted chat model and MCP tools.

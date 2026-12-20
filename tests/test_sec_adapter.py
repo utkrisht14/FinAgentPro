@@ -196,3 +196,58 @@ def test_amended_annual_filings_are_accepted_with_insufficient_history_warning()
     result = _normalize_tags({"Revenues": {"units": {"USD": [_fact(100, form="10-K/A")]}}})
     assert result.periods[0].sources["revenue"].form == "10-K/A"
     assert result.warnings[-1] == "Only 1 comparable annual periods available; requested 5."
+
+
+def _shares_history(counts):
+    """Build 10-Ks that each report three years, as (year, {period year: shares})."""
+    shares, eps, revenue = [], [], []
+    for filed_year, values in counts.items():
+        for year, count in values.items():
+            dates = dict(
+                start=f"{year}-01-01", end=f"{year}-12-31", filed=f"{filed_year + 1}-02-01"
+            )
+            shares.append(_fact(count, **dates))
+            eps.append(_fact(1000 / count, **dates))
+            revenue.append(_fact(100, **dates))
+    return {
+        "Revenues": {"units": {"USD": revenue}},
+        "EarningsPerShareDiluted": {"units": {"USD/shares": eps}},
+        "WeightedAverageNumberOfDilutedSharesOutstanding": {"units": {"shares": shares}},
+    }
+
+
+def test_older_share_counts_and_eps_are_adjusted_for_each_split_once():
+    result = _normalize_tags(
+        _shares_history(
+            {
+                2018: {2016: 100, 2017: 99, 2018: 98},
+                2019: {2017: 99, 2018: 98, 2019: 97},
+                2020: {2018: 392, 2019: 388, 2020: 384},  # 4-for-1 split
+                2021: {2019: 388, 2020: 384, 2021: 380},
+                2022: {2020: 768, 2021: 760, 2022: 752},  # 2-for-1 split
+            }
+        ),
+        years=10,
+    )
+    by_year = {p.end.year: p for p in result.periods}
+    assert {y: p.values["diluted_shares"] for y, p in by_year.items()} == {
+        2016: 800,
+        2017: 792,
+        2018: 784,
+        2019: 776,
+        2020: 768,
+        2021: 760,
+        2022: 752,
+    }
+    assert by_year[2016].values["eps_diluted"] == pytest.approx(1000 / 800)
+    assert "split-adjusted ×8" in by_year[2016].sources["diluted_shares"].label
+    assert by_year[2016].values["revenue"] == 100
+    assert by_year[2022].sources["diluted_shares"].unit == "shares"
+    assert any("stock splits" in w for w in result.warnings)
+
+
+def test_ordinary_restatement_is_not_a_split():
+    result = _normalize_tags(
+        _shares_history({2022: {2021: 100, 2022: 101}, 2023: {2022: 109, 2023: 110}})
+    )
+    assert [p.values["diluted_shares"] for p in result.periods] == [100, 109, 110]

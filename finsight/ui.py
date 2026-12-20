@@ -13,6 +13,8 @@ from finsight.memory.manager import MemoryManager
 from finsight.models.schemas import PriceHistory, ResearchReport, ResearchRequest
 from finsight.reports.generator import render_report
 from finsight.runtime import approval, pending_approvals, run_research
+from finsight.scorecard_ui import scorecard_panel
+from finsight.thesis_ui import review_note, thesis_panel
 from finsight.tools.calculations import FORMULAS
 
 COLORS = ["#1d7268", "#496daa", "#c3854a", "#7659a0"]
@@ -50,6 +52,7 @@ def chart(frame, columns, title, percent=False):
 def queue_action(settings, action):
     action_id, _ = approval(settings, action=action)
     st.session_state["pending_action"] = action_id
+    st.session_state["review_notice"] = True
     st.rerun()
 
 
@@ -58,6 +61,8 @@ def approval_panel(settings):
     if not pending:
         return
     st.subheader("Review a persistent change")
+    if st.session_state.pop("review_notice", False):
+        st.toast("Not saved yet. Approve or reject the change at the top of the page.")
     for action_id, state in pending.items():
         action = state["action"]
         with st.container(border=True):
@@ -67,6 +72,8 @@ def approval_panel(settings):
                 st.write(f"Save research for {report.company.ticker} · run {report.run_id[:8]}")
                 with st.expander("Review full report"):
                     st.markdown(render_report(report))
+            elif action["kind"] in ("save_thesis", "add_journal_entry"):
+                review_note(action)
             else:
                 st.json(action)
             cols = st.columns([1, 1, 5])
@@ -114,7 +121,7 @@ def main():
         )
         settings.mode = "demo" if mode.startswith("Demo") else "live"
         ticker = st.text_input("Company ticker", value="MSFT", max_chars=10).strip().upper()
-        years = st.select_slider("Annual periods", options=[3, 4, 5], value=prefs.years)
+        years = st.select_slider("Annual periods", options=list(range(3, 11)), value=prefs.years)
         focus = st.multiselect(
             "Research focus",
             ["fundamentals", "market", "risk", "macro"],
@@ -146,30 +153,34 @@ def main():
             "Demo mode · All financial values, prices and filing excerpts are synthetic. No LLM or API key is used.",
             icon="ℹ️",
         )
-    if "flash" in st.session_state:
-        st.success(st.session_state.pop("flash"))
-    if run:
-        try:
-            request = ResearchRequest(ticker=ticker, years=years, focus=focus, question=question)
-            with st.status("Research in progress", expanded=True) as status:
+    # A fixed slot: notices coming and going must not reset the selected tab below.
+    with st.container():
+        if "flash" in st.session_state:
+            st.success(st.session_state.pop("flash"))
+        if run:
+            try:
+                request = ResearchRequest(
+                    ticker=ticker, years=years, focus=focus, question=question
+                )
+                with st.status("Research in progress", expanded=True) as status:
 
-                def update(item):
-                    st.write(f"{item['agent']} · {item['status']} — {item['detail']}")
+                    def update(item):
+                        st.write(f"{item['agent']} · {item['status']} — {item['detail']}")
 
-                report = run_research(settings, request, on_event=update)
-                st.session_state["report"] = report.model_dump(mode="json")
-                st.session_state["chat"] = []
-                target = comparison_target(question, report.company.ticker)
-                if target:
-                    comparison = asyncio.run(create_comparison(settings, report, target))
-                    st.session_state["comparison"] = comparison.model_dump(mode="json")
-                    st.session_state["flash"] = "Comparison ready in the Comparison tab."
-                status.update(label="Research ready", state="complete", expanded=False)
-        except Exception as exc:
-            st.error(
-                f"Research could not finish: {error_message(exc, 450)}. A saved run may be resumed below."
-            )
-    approval_panel(settings)
+                    report = run_research(settings, request, on_event=update)
+                    st.session_state["report"] = report.model_dump(mode="json")
+                    st.session_state["chat"] = []
+                    target = comparison_target(question, report.company.ticker)
+                    if target:
+                        comparison = asyncio.run(create_comparison(settings, report, target))
+                        st.session_state["comparison"] = comparison.model_dump(mode="json")
+                        st.session_state["flash"] = "Comparison ready in the Comparison tab."
+                    status.update(label="Research ready", state="complete", expanded=False)
+            except Exception as exc:
+                st.error(
+                    f"Research could not finish: {error_message(exc, 450)}. A saved run may be resumed below."
+                )
+        approval_panel(settings)
     report = (
         ResearchReport.model_validate(st.session_state["report"])
         if "report" in st.session_state
@@ -214,6 +225,8 @@ def main():
     tabs = st.tabs(
         [
             "Overview",
+            "Scorecard",
+            "My thesis",
             "Financials",
             "Market & valuation",
             "Filing risks",
@@ -276,6 +289,10 @@ def main():
                     st.markdown(f"**{title}**")
                     st.write(body)
     with tabs[1]:
+        scorecard_panel(report)
+    with tabs[2]:
+        thesis_panel(settings, memory, report, queue_action)
+    with tabs[3]:
         if report and report.fundamental:
             frame = (
                 pd.DataFrame.from_dict(report.fundamental.metrics, orient="index")
@@ -290,7 +307,7 @@ def main():
                 chart(frame, ["operating_margin", "net_margin"], "Profitability", True)
                 chart(frame, ["debt", "cash"], "Borrowings & cash · USD")
             st.caption(
-                "Monetary totals: USD. Diluted EPS: USD/share. Margins and growth: fractions."
+                "Monetary totals: USD. Diluted EPS: USD/share. Diluted shares: share count. Margins and growth: fractions."
             )
             st.dataframe(frame, width="stretch", hide_index=True)
             st.download_button(
@@ -301,7 +318,7 @@ def main():
             )
         else:
             st.info("Run research with Fundamentals selected to see annual financials.")
-    with tabs[2]:
+    with tabs[4]:
         if report and report.market:
             reference = report.artifacts.get("market")
             if reference:
@@ -348,7 +365,7 @@ def main():
                 st.caption(warning)
         else:
             st.info("Run research with Market selected to see price history and risk metrics.")
-    with tabs[3]:
+    with tabs[5]:
         if report and report.risk:
             st.subheader(f"{report.risk.filing_type} · filed {report.risk.filing_date}")
             for finding in (
@@ -368,7 +385,7 @@ def main():
             st.caption("Sections identified: " + ", ".join(report.risk.source_sections))
         else:
             st.info("Run research with Risk selected to inspect filing evidence.")
-    with tabs[4]:
+    with tabs[6]:
         if report:
             st.caption(
                 "Follow-ups use this research run. Live conversations are checkpointed and older messages are summarized when needed."
@@ -423,7 +440,7 @@ def main():
                     st.error(f"Follow-up unavailable: {error_message(exc, 300)}")
         else:
             st.info("Complete a research run to start an evidence-based conversation.")
-    with tabs[5]:
+    with tabs[7]:
         if report:
             st.caption(f"Run {report.run_id} · checkpoints stored in SQLite")
             st.dataframe(report.activity, hide_index=True, width="stretch")
@@ -432,7 +449,7 @@ def main():
                 st.info(
                     "Demo exercises MCP, deterministic workflow and persistence. Real specialist reasoning is enabled in Live mode."
                 )
-    with tabs[6]:
+    with tabs[8]:
         if report:
             st.dataframe(
                 pd.DataFrame([s.model_dump(mode="json") for s in report.sources]),
@@ -442,7 +459,7 @@ def main():
         st.subheader("Calculation definitions")
         for name, formula in FORMULAS.items():
             st.markdown(f"**{name}** — {formula}")
-    with tabs[7]:
+    with tabs[9]:
         left, right = st.columns(2)
         with left:
             st.subheader("Watchlist & preferences")
@@ -488,7 +505,7 @@ def main():
                         st.rerun()
                     except Exception as exc:
                         st.error(f"Could not resume: {error_message(exc, 300)}")
-    with tabs[8]:
+    with tabs[10]:
         comparison_panel(settings, report)
     st.divider()
     st.caption(

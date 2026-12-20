@@ -43,10 +43,15 @@ def financials(ticker: str, years: int) -> FinancialDataset:
     entity = company(ticker)
     scale = 1 + list(COMPANIES).index(ticker) * 0.11
     periods = []
-    for i, year in enumerate(range(2021, 2026)):
-        revenue = (120 + i * 19) * 1e9 * scale
+    for year in range(2016, 2026):
+        i = year - 2021
+        # Earlier years follow gentler curves so every synthetic balance stays positive.
+        revenue = (120 + i * 19 if i >= 0 else 120 * 1.12**i) * 1e9 * scale
+        equity = (110 + i * (22 if i >= 0 else 8)) * 1e9
         values = {
             "eps_diluted": 4.0 + i * 0.6,
+            "diluted_shares": (7.6 - i * 0.05) * 1e9,
+            "interest_expense": 2e9,
             "revenue": revenue,
             "cost_of_revenue": revenue * 0.36,
             "gross_profit": revenue * 0.64,
@@ -54,10 +59,10 @@ def financials(ticker: str, years: int) -> FinancialDataset:
             "net_income": revenue * 0.27,
             "cash": (45 + i * 3) * 1e9,
             "current_assets": 110e9,
-            "assets": (260 + i * 22) * 1e9,
+            "assets": equity + 150e9,
             "current_liabilities": 65e9,
             "liabilities": 150e9,
-            "equity": (110 + i * 22) * 1e9,
+            "equity": equity,
             "short_term_debt": 5e9,
             "long_term_debt": (48 - i * 2) * 1e9,
             "operating_cash_flow": revenue * 0.38,
@@ -73,7 +78,7 @@ def financials(ticker: str, years: int) -> FinancialDataset:
                 url="demo://synthetic/financials",
                 label=f"SYNTHETIC {k}",
                 period=str(year),
-                unit="USD/shares" if k == "eps_diluted" else "USD",
+                unit={"eps_diluted": "USD/shares", "diluted_shares": "shares"}.get(k, "USD"),
                 tag=k,
             )
             for k in values

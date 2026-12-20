@@ -69,6 +69,9 @@ def fundamental_metrics(data: FinancialDataset) -> FundamentalAnalysis:
             m[name] = ratio(
                 v.get("net_income"), (a + b) / 2 if a is not None and b is not None else None
             )
+        m["interest_coverage"] = ratio(v.get("operating_income"), v.get("interest_expense"))
+        m["cash_conversion"] = ratio(v.get("operating_cash_flow"), v.get("net_income"))
+        m["share_change"] = growth(v.get("diluted_shares"), prior.get("diluted_shares"))
         metrics[period.end.isoformat()] = m
         previous = v.get("revenue")
         sources.update({s.id: s for s in period.sources.values()})
@@ -140,6 +143,9 @@ FORMULAS = {
     "free_cash_flow": "operating cash flow - positive capital expenditure",
     "debt": "short-term debt + long-term debt; both must be available",
     "roe_roa": "net income / average beginning and ending equity or assets",
+    "interest_coverage": "operating income / interest expense",
+    "cash_conversion": "operating cash flow / net income; net income must be positive",
+    "share_change": "diluted weighted-average shares versus prior year, adjusted for splits",
     "volatility": "sample standard deviation of daily log returns × sqrt(252)",
     "drawdown": "minimum(price / running peak - 1)",
     "returns": "adjusted close; nearest prior trading date within seven days of anniversary",

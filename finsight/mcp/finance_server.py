@@ -26,8 +26,8 @@ def get_company_info(ticker: str) -> dict:
 @mcp.tool()
 def get_fundamentals(ticker: str, years: int = 5) -> dict:
     """Get normalized annual USD facts, deterministic ratios and provenance. Raw data is offloaded."""
-    if not 3 <= years <= 5:
-        raise ValueError("Analysis requires 3 to 5 annual periods.")
+    if not 3 <= years <= 10:
+        raise ValueError("Analysis requires 3 to 10 annual periods.")
     dataset = service().financials(ticker, years)
     return {
         "analysis": fundamental_metrics(dataset).model_dump(mode="json"),
@@ -38,8 +38,8 @@ def get_fundamentals(ticker: str, years: int = 5) -> dict:
 @mcp.tool()
 def get_market_analysis(ticker: str, years: int = 5) -> dict:
     """Get deterministic price returns, volatility and drawdown; raw daily prices are offloaded."""
-    if not 3 <= years <= 5:
-        raise ValueError("Analysis requires 3 to 5 years.")
+    if not 3 <= years <= 10:
+        raise ValueError("Analysis requires 3 to 10 years.")
     dataset = service().prices(ticker, years)
     analysis = market_metrics(dataset)
     try:

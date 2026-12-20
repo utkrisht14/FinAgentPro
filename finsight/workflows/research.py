@@ -19,6 +19,7 @@ from finsight.models.schemas import (
     RiskAnalysis,
     Source,
 )
+from finsight.tools.scorecard import build_scorecard
 
 log = logging.getLogger(__name__)
 
@@ -253,10 +254,11 @@ def build_research_graph(
                 activity = event(
                     state, "Research Manager", "failed", "AI interpretation unavailable"
                 )
+        company = Company.model_validate(state["company"])
         report = ResearchReport(
             run_id=state["run_id"],
             request=request,
-            company=Company.model_validate(state["company"]),
+            company=company,
             demo=settings.mode == "demo",
             executive_summary=summary,
             fundamental=fundamental,
@@ -269,6 +271,7 @@ def build_research_graph(
             activity=activity,
             plan=state["plan"],
             macro=state.get("macro", {}),
+            scorecard=build_scorecard(company, fundamental) if fundamental else None,
         )
         return {"report": report.model_dump(mode="json"), "activity": activity}
 
