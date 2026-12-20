@@ -1,11 +1,17 @@
 import re
 
-from bs4 import BeautifulSoup
-
+from finsight.data.filing_text import (
+    KEY_SECTIONS,
+    html_to_text,
+    section_warnings,
+    split_sections,
+)
 from finsight.data.http import CachedHttp, DataUnavailable
 from finsight.models.schemas import Company, Filing
 
 DIRECTORY_URL = "https://www.sec.gov/files/company_tickers.json"
+# The company's own fiscal year, which can differ from the year it ends in.
+FISCAL_YEAR = re.compile(r'name="dei:DocumentFiscalYearFocus"[^>]*>(?:\s*<[^>]+>)*\s*(\d{4})')
 
 
 class SecClient:
@@ -66,45 +72,16 @@ class SecClient:
             raise DataUnavailable(f"No recent {form} filing found for {company.ticker}.")
         row = max(candidates, key=lambda r: r["filed"])
         html = self.http.get(row["url"], text=True, ttl=30 * 86400)
-        soup = BeautifulSoup(html, "html.parser")
-        for node in soup(["script", "style", "ix:header"]):
-            node.decompose()
-        text = soup.get_text("\n", strip=True)
-        sections = extract_sections(text, form)
-        warnings = (
-            []
-            if sections
-            else ["Section boundaries were not confidently identified; use the offloaded filing."]
+        text = html_to_text(html)
+        found = split_sections(text, form)
+        sections = {name: found[name] for name in KEY_SECTIONS[form] if name in found}
+        warnings = section_warnings(sections, form)
+        year = FISCAL_YEAR.search(html)
+        filing = Filing(
+            ticker=company.ticker,
+            **row,
+            fiscal_year=int(year[1]) if year else None,
+            sections=sections,
+            warnings=warnings,
         )
-        return Filing(ticker=company.ticker, **row, sections=sections, warnings=warnings), text
-
-
-def extract_sections(text: str, form: str) -> dict[str, str]:
-    # Longest bounded occurrence avoids most table-of-contents matches. Never claim full coverage.
-    patterns = (
-        {
-            "Business": (r"1\.?\s+Business", r"1A\.?\s+Risk"),
-            "Risk Factors": (r"1A\.?\s+Risk Factors", r"1B\.?|1C\.?|2\.?\s+Properties"),
-            "MD&A": (r"7\.?\s+Management", r"7A\.?|8\.?\s+Financial"),
-            "Market Risk": (r"7A\.?", r"8\.?\s+Financial"),
-            "Legal Proceedings": (r"3\.?\s+Legal", r"4\.?"),
-        }
-        if form == "10-K"
-        else {
-            "MD&A": (r"2\.?\s+Management", r"3\.?\s+Quantitative"),
-            "Risk Factors": (r"1A\.?\s+Risk Factors", r"2\.?\s+Unregistered"),
-        }
-    )
-    result = {}
-    normalized = re.sub(r"[\s\u00a0]+", " ", text)
-    for name, (start, stop) in patterns.items():
-        matches = re.findall(
-            r"\bItem\s+" + start + r"(.*?)(?=\bItem\s+(?:" + stop + r"))",
-            normalized,
-            flags=re.I | re.S,
-        )
-        if matches:
-            section = max(matches, key=len).strip()
-            if len(section) > 300:
-                result[name] = section
-    return result
+        return filing, text
