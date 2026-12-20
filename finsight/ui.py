@@ -479,7 +479,7 @@ def main():
                 st.json(report.artifacts, expanded=False)
             if report.demo:
                 st.info(
-                    "Demo exercises MCP, deterministic workflow and persistence. Real specialist reasoning is enabled in Live mode."
+                    "Demo runs the same steps on made-up data, without AI. In live mode, AI specialists also analyse the results."
                 )
     with tabs[9]:
         if report:

@@ -41,9 +41,9 @@ def progress_line(item: dict) -> str:
     line = f"{ICONS.get(item['status'], '•')} **{label(item['agent'])}**"
     if item["status"] == "running":
         return line + " …"
-    return (
-        f"{line} · {RESULTS.get(item['detail'], item['detail'])} · {duration(item.get('seconds'))}"
-    )
+    result = RESULTS.get(item["detail"], item["detail"])
+    time = duration(item.get("seconds")).replace(" ", "\u00a0")  # Keep the time on one line.
+    return f"{line} · {result} · {time}"
 
 
 def activity_rows(activity: list[dict]) -> list[dict]:
