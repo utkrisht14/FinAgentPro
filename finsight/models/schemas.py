@@ -111,6 +111,7 @@ class AnnualPeriod(Model):
         values: Metric names mapped to numeric facts or None for missing facts.
         sources: Metric names mapped to their source metadata; defaults to empty.
             Per-share facts use the unit recorded in their source.
+        estimated: Names of values that were estimated, not reported; defaults to empty.
     """
 
     end: date
@@ -118,6 +119,7 @@ class AnnualPeriod(Model):
     unit: Literal["USD"] = "USD"
     values: dict[str, float | None]
     sources: dict[str, Source] = Field(default_factory=dict)
+    estimated: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def annual_only(self):
@@ -271,6 +273,7 @@ class FundamentalAnalysis(Model):
         concerns: Cited concerns; defaults to an empty list.
         sources: Supporting source records.
         warnings: Calculation and data limitations; defaults to an empty list.
+        estimated_metrics: Metrics based on an estimate in every period; defaults to empty.
     """
 
     ticker: str
@@ -281,6 +284,7 @@ class FundamentalAnalysis(Model):
     concerns: list[Finding] = Field(default_factory=list)
     sources: list[Source]
     warnings: list[str] = Field(default_factory=list)
+    estimated_metrics: list[str] = Field(default_factory=list)
 
 
 class MarketAnalysis(Model):
@@ -398,6 +402,7 @@ class ScoreCheck(Model):
         detail: The measured result in words.
         rule: Thresholds used to reach the status.
         source_ids: Sources for the figures used; empty when unavailable.
+        estimated: Whether the result relies on an estimated figure.
     """
 
     name: str
@@ -405,6 +410,7 @@ class ScoreCheck(Model):
     detail: str
     rule: str
     source_ids: list[str] = Field(default_factory=list)
+    estimated: bool = False
 
 
 class ScoreArea(Model):
@@ -419,6 +425,10 @@ class ScoreArea(Model):
     name: str
     rating: Literal["Strong", "Mixed", "Weak", "Not enough data"]
     checks: list[ScoreCheck]
+
+    @property
+    def estimated(self) -> bool:
+        return any(c.estimated for c in self.checks)
 
 
 class RedFlag(Model):

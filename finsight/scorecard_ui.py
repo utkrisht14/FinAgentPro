@@ -29,6 +29,8 @@ def scorecard_panel(report):
             st.markdown(f"**{area.name}**")
             st.markdown(f"{RATING_ICONS[area.rating]} {area.rating}")
             st.caption(f"{checked} of {len(area.checks)} checks had data")
+            if area.estimated:
+                st.caption("Uses estimated operating income")
     st.subheader("Red flags")
     for flag in card.red_flags:
         st.warning(f"**{flag.name}** · {flag.detail}".replace("$", r"\$"))

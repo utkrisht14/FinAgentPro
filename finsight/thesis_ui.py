@@ -65,7 +65,7 @@ def overview(memory, theses, demo):
     rows = []
     for thesis in theses:
         checks = check_thesis(thesis, memory.evidence(thesis.ticker, demo))
-        broken = [c.condition.label for c in checks if c.status == "broken"]
+        broken = [c.label for c in checks if c.status == "broken"]
         overdue = thesis.review_date is not None and thesis.review_date <= date.today()
         rows.append(
             {
@@ -85,7 +85,7 @@ def conditions_list(thesis, evidence):
     if not thesis.conditions:
         st.caption("No conditions yet. Add what would change your mind.")
     for check in check_thesis(thesis, evidence):
-        st.text(f"{CHECK_ICONS[check.status]} {check.condition.label} — {check.status}")
+        st.text(f"{CHECK_ICONS[check.status]} {check.label} — {check.status}")
         item = check.evidence
         if check.condition.metric is None:
             st.caption("You check this one yourself.")
@@ -236,7 +236,10 @@ def journal_panel(settings, memory, ticker, demo, report, queue_action):
             if entry.corrects:
                 st.caption(f"Corrects: {names.get(entry.corrects, 'an earlier entry')}")
             if entry.scorecard:
-                ratings = " · ".join(f"{k}: {v}" for k, v in entry.scorecard.ratings.items())
+                ratings = " · ".join(
+                    f"{k}: {v}{' (estimated)' if k in entry.scorecard.estimated_areas else ''}"
+                    for k, v in entry.scorecard.ratings.items()
+                )
                 flags = ", ".join(entry.scorecard.red_flags) or "none"
                 st.caption(
                     f"Scorecard then (to {entry.scorecard.last_period}): {ratings}. Red flags: {flags}."

@@ -43,13 +43,14 @@ def render_report(report: ResearchReport) -> str:
         lines += render_scorecard(report.scorecard)
     if report.fundamental:
         f = report.fundamental
+        mark = " (estimated)" if "operating_margin" in f.estimated_metrics else ""
         lines += [
             "",
             "## Financial performance / profitability / cash flow / balance sheet",
             "",
             "USD amounts; ratios shown as fractions. Periods are annual year-end dates.",
             "",
-            "| Period | Revenue | Operating margin | Free cash flow | Borrowings |",
+            f"| Period | Revenue | Operating margin{mark} | Free cash flow | Borrowings |",
             "|---|---:|---:|---:|---:|",
         ]
 

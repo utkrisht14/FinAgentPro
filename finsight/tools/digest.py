@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from finsight.models.digest import CompanyState, DigestEvent
 from finsight.models.schemas import PriceHistory, Scorecard
 from finsight.models.thesis import Evidence, Thesis
+from finsight.tools.scorecard import ESTIMATE_NOTE
 from finsight.tools.thesis import VALUATION_METRICS, check_thesis
 
 PRICE_MOVE = 0.10
@@ -105,10 +106,12 @@ def _compare_filings(state, filings, report):
 
 def _compare_scorecard(state, card, report):
     ratings = {a.name: a.rating for a in card.areas if a.rating != NO_RATING}
+    notes = {a.name: ESTIMATE_NOTE for a in card.areas if a.estimated}
     for area, rating in ratings.items():
         before = (state.ratings or {}).get(area)
         if before and before != rating:
-            report("rating", area, f"{area} rating changed from {before} to {rating}")
+            note = notes.get(area, "")
+            report("rating", area, f"{area} rating changed from {before} to {rating}{note}")
     state.ratings = {**(state.ratings or {}), **ratings}
 
     flags = {f.name: f.detail for f in card.red_flags}
@@ -143,7 +146,7 @@ def _compare_conditions(state, thesis, evidence, today, report):
                 report(
                     "condition",
                     label,
-                    f"Condition {'broken' if broken else 'holds again'}: {label}",
+                    f"Condition {'broken' if broken else 'holds again'}: {check.label}",
                     urgent=broken,
                 )
                 state.condition_alerts[label] = today
