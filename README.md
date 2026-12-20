@@ -65,6 +65,9 @@ Edit your local `.env` and fill in the empty quoted placeholders. If it does not
 | `LLM_API_KEY` | Legacy fallback when `OPENAI_API_KEY` is empty; normally leave blank |
 | `OLLAMA_BASE_URL` | Local Ollama endpoint, default `http://localhost:11434` |
 | `FRED_API_KEY` | Optional key for macro series |
+| `GMAIL_ADDRESS` | Gmail account that sends your email alerts; optional |
+| `GMAIL_APP_PASSWORD` | Google app password for that account, not your normal password |
+| `ALERT_EMAIL_TO` | Where alerts go; defaults to `GMAIL_ADDRESS` |
 | `APP_ENV` | Environment label |
 
 The supplied environment template selects OpenAI with `gpt-4.1-mini` and keeps demo mode enabled so blank credentials do not prevent startup. For live OpenAI research, fill in `OPENAI_API_KEY` and `SEC_USER_AGENT`, then select Live in the UI or set `FINSIGHT_MODE=live`. `OPENAI_API_KEY` takes precedence over the legacy `LLM_API_KEY` when both are populated. Each setting can also be supplied through the process environment, which overrides its value in `.env`.
@@ -175,7 +178,7 @@ Primary technical references: [SEC data APIs](https://www.sec.gov/search-filings
 
 Select up to 10 annual periods in the sidebar for a longer history. Older share counts and EPS are adjusted for splits inferred from later SEC restatements, and the adjustment is noted on the source. A large share-count jump that cannot be explained this way is reported as unavailable, not as dilution.
 
-**My thesis** stores why you are interested, the risks, a review date and conditions such as "Operating margin at least 20%". Each research run for that company refreshes the figures, and measurable conditions show as holding, broken or can't tell. Written conditions are for you to check. The decision journal keeps dated entries with your reasoning, confidence and the scorecard at the time. The app never edits or deletes an entry; add a new one to correct it. Saving needs approval, and demo notes are kept apart from live ones. Checks run only when you run research; there are no background alerts. The digest below also refreshes them.
+**My thesis** stores why you are interested, the risks, a review date and conditions such as "Operating margin at least 20%". Each research run for that company refreshes the figures, and measurable conditions show as holding, broken or can't tell. Written conditions are for you to check. The decision journal keeps dated entries with your reasoning, confidence and the scorecard at the time. The app never edits or deletes an entry; add a new one to correct it. Saving needs approval, and demo notes are kept apart from live ones. Checks run only when you run research; the digest below also refreshes them.
 
 ## Watchlist digest
 
@@ -187,7 +190,42 @@ The first check of a company only records a starting point. If a provider is una
 uv run finsight --digest --mode live
 ```
 
-Checks run only when you start them; scheduling and email are not included yet.
+## Email alerts
+
+On Windows, FinSight can check once a day and email you through your own Gmail account. It sends at most one email a day:
+
+- **Alert:** a thesis condition broke, a new red flag appeared, or a new 10-K or 10-Q was filed. Sent at the next daily check, with all of them in one email.
+- **Weekly summary:** every change, including those already alerted, plus checks that keep failing. If nothing changed, you get one line so you know it is running. The first summary arrives with the first check. If an alert falls on the same day, it is included in the summary.
+
+Each change is alerted once and summarized once. If an email can't be sent, it is retried at the next check. Emails name the condition that changed, but never include your thesis reasons, risks, written conditions or journal. Demo data is never emailed.
+
+### Set it up
+
+1. Turn on [2-Step Verification](https://myaccount.google.com/security) for the Gmail account that will send the emails.
+2. Create an [app password](https://myaccount.google.com/apppasswords) named FinSight and copy the 16 letters.
+3. Add these lines to `.env`. Never put the app password in any other file.
+
+   ```dotenv
+   GMAIL_ADDRESS="you@gmail.com"
+   GMAIL_APP_PASSWORD="your 16-letter app password"
+   ALERT_EMAIL_TO="where-alerts-go@example.com"
+   ```
+
+4. Restart the app, open **Digest → Email alerts** and click **Send test email**.
+5. In PowerShell, from the project folder, schedule the daily check:
+
+   ```powershell
+   .\schedule.ps1 -Time 08:00
+   ```
+
+   If Windows blocks the script, use `powershell -ExecutionPolicy Bypass -File .\schedule.ps1 -Time 08:00`.
+
+The check runs while you are signed in to Windows. If the computer was off or asleep at that time, it runs when it is next on and online. Keep the project in the same folder, or run `schedule.ps1` again after moving it.
+
+- See the result of the last scheduled check under **Digest → Email alerts**. Details are in `runtime/last_check.log`.
+- Run it now: `uv run finsight --digest --email --mode live`
+- Change the time: run `schedule.ps1` again with another `-Time`.
+- Stop it: `.\schedule.ps1 -Remove`. To cancel the app password too, delete it in your Google account.
 
 ## Dashboard
 

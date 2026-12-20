@@ -19,7 +19,8 @@ This table tracks the local research workflow and its verification.
 | Watchlist, preferences, saved research | Implemented | memory/manager.py |
 | Business quality scorecard, up to 10 years | Implemented, unit tested | tools/scorecard.py, scorecard_ui.py |
 | Thesis tracker and decision journal | Implemented and tested | tools/thesis.py, models/thesis.py, thesis_ui.py |
-| Watchlist digest | Implemented and tested; run manually | tools/digest.py, workflows/digest.py, digest_ui.py |
+| Watchlist digest | Implemented and tested; run manually or daily | tools/digest.py, workflows/digest.py, digest_ui.py |
+| Email alerts and daily schedule (Windows) | Implemented; tested without sending real email | workflows/alerts.py, mailer.py, schedule.ps1 |
 | Streamlit dashboard and follow-up chat | Implemented; UI flow tested | ui.py, test_ui.py |
 | Markdown, JSON, CSV export | Implemented | reports/, ui.py |
 | Docker | Supplied, local daemon unavailable for verification | Dockerfile, compose.yaml |

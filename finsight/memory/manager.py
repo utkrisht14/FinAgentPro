@@ -40,6 +40,8 @@ class MemoryManager:
                 CREATE TABLE IF NOT EXISTS evidence (ticker TEXT, demo INTEGER, metric TEXT, body TEXT, PRIMARY KEY (ticker, demo, metric));
                 CREATE TABLE IF NOT EXISTS check_states (ticker TEXT, demo INTEGER, body TEXT, PRIMARY KEY (ticker, demo));
                 CREATE TABLE IF NOT EXISTS digest_events (id TEXT PRIMARY KEY, demo INTEGER, created TEXT, body TEXT);
+                CREATE TABLE IF NOT EXISTS event_emails (event_id TEXT, kind TEXT, PRIMARY KEY (event_id, kind));
+                CREATE TABLE IF NOT EXISTS alert_state (name TEXT PRIMARY KEY, value TEXT);
             """)
 
     @contextmanager
@@ -143,6 +145,33 @@ class MemoryManager:
                 (demo, since.isoformat()),
             )
             return [DigestEvent.model_validate_json(r[0]) for r in rows]
+
+    def unsent_events(self, kind: str) -> list[DigestEvent]:
+        """Live events not yet sent in this kind of email, oldest first."""
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT body FROM digest_events WHERE demo=0 AND created>=? AND id NOT IN "
+                "(SELECT event_id FROM event_emails WHERE kind=?) ORDER BY created",
+                (self.alert_value("since") or "", kind),
+            )
+            return [DigestEvent.model_validate_json(r[0]) for r in rows]
+
+    def mark_emailed(self, sent: dict[str, list[DigestEvent]], values: dict[str, str]):
+        """Record sent events by kind together with any schedule values."""
+        with self.connect() as db:
+            db.executemany(
+                "INSERT OR IGNORE INTO event_emails VALUES (?,?)",
+                [(event.id, kind) for kind, events in sent.items() for event in events],
+            )
+            db.executemany("INSERT OR REPLACE INTO alert_state VALUES (?,?)", values.items())
+
+    def alert_value(self, name: str) -> str | None:
+        with self.connect() as db:
+            row = db.execute("SELECT value FROM alert_state WHERE name=?", (name,)).fetchone()
+        return row[0] if row else None
+
+    def set_alert_values(self, values: dict[str, str]):
+        self.mark_emailed({}, values)
 
     def apply_approved(self, action_id: str, action: dict) -> str:
         """Called only by the post-interrupt workflow node; effects are replay-safe by action id."""
