@@ -12,6 +12,7 @@ from finsight.errors import error_message
 from finsight.mcp.client import connect_finance
 from finsight.memory.manager import MemoryManager
 from finsight.models.schemas import ResearchReport, ResearchRequest
+from finsight.tools.thesis import evidence_from
 from finsight.workflows.approvals import build_approval_graph
 from finsight.workflows.research import build_research_graph
 
@@ -60,7 +61,7 @@ async def research(
                 "partial" if any(a["status"] == "failed" for a in report.activity) else "complete"
             )
             memory.track_run(run_id, ticker, status)
-            memory.record_evidence(report)
+            memory.record_evidence(report.company.ticker, report.demo, evidence_from(report))
             return report
         except Exception:
             memory.track_run(run_id, ticker, "interrupted")

@@ -251,3 +251,26 @@ def test_ordinary_restatement_is_not_a_split():
         _shares_history({2022: {2021: 100, 2022: 101}, 2023: {2022: 109, 2023: 110}})
     )
     assert [p.values["diluted_shares"] for p in result.periods] == [100, 109, 110]
+
+
+def test_related_tags_fill_only_missing_years():
+    def balance(year, value, filed=None):
+        fact = _fact(value, end=f"{year}-12-31", filed=filed or f"{year + 1}-02-01")
+        fact.pop("start")
+        return fact
+
+    years = (2022, 2023)
+    result = _normalize_tags(
+        {
+            "Revenues": {
+                "units": {"USD": [_fact(100, start=f"{y}-01-01", end=f"{y}-12-31") for y in years]}
+            },
+            "LongTermDebtNoncurrent": {"units": {"USD": [balance(2022, 50)]}},
+            "LongTermDebtAndCapitalLeaseObligations": {
+                "units": {"USD": [balance(2022, 55, "2025-02-01"), balance(2023, 60)]}
+            },
+        }
+    )
+    assert [p.values["long_term_debt"] for p in result.periods] == [50, 60]
+    assert result.periods[1].sources["long_term_debt"].tag.endswith("LeaseObligations")
+    assert any("closely related SEC tag" in w for w in result.warnings)

@@ -55,7 +55,13 @@ INSTANT = {
     "short_term_debt",
     "long_term_debt",
 }
-
+# Used only for a period where none of the usual tags has a value.
+FALLBACK_TAGS = {
+    "short_term_debt": ["LongTermDebtAndCapitalLeaseObligationsCurrent"],
+    "long_term_debt": ["LongTermDebtAndCapitalLeaseObligations"],
+    "operating_cash_flow": ["NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
+    "capex": ["PaymentsToAcquireProductiveAssets"],
+}
 UNITS = {"eps_diluted": "USD/shares", "diluted_shares": "shares"}
 # Common split ratios; their inverses cover reverse splits.
 SPLIT_RATIOS = (1.25, 1.5, 2.5, *range(2, 51))
@@ -135,7 +141,7 @@ def _collect_candidates(facts: dict) -> dict[str, list[_FactCandidate]]:
     candidates = {}
     for field, tags in TAGS.items():
         rows = []
-        for rank, tag in enumerate(tags):
+        for rank, tag in enumerate(tags + FALLBACK_TAGS.get(field, [])):
             items = facts.get(tag, {}).get("units", {}).get(_unit_for_field(field), [])
             for item in items:
                 candidate = _parse_candidate(field, tag, rank, item)
@@ -193,6 +199,7 @@ def _select_period_candidate(
         match only the end date. Exact ties retain the first eligible candidate.
     """
     eligible = [row for row in rows if row.end == end and (field in INSTANT or row.start == start)]
+    eligible = [row for row in eligible if row.rank < len(TAGS[field])] or eligible
     # Later filings can restate prior-year comparatives, even under another tag.
     return max(eligible, key=lambda row: (row.item.get("filed", ""), -row.rank), default=None)
 
@@ -379,6 +386,19 @@ def normalize_facts(company: Company, payload: dict, years: int = 5) -> Financia
     splits = _detect_splits(candidates["diluted_shares"])
     periods = [_build_period(company, candidates, start, end, splits) for start, end in anchors]
     warnings = _collect_warnings(company, anchor_field, periods, years)
+    related = sorted(
+        {
+            f"{field} ({source.tag})"
+            for period in periods
+            for field, source in period.sources.items()
+            if source.tag in FALLBACK_TAGS.get(field, [])
+        }
+    )
+    if related:
+        warnings.append(
+            "Some years use a closely related SEC tag because the usual one is missing: "
+            + ", ".join(related)
+        )
     if any("split-adjusted" in s.label for p in periods for s in p.sources.values()):
         warnings.append(
             "Older share counts and EPS were adjusted for stock splits inferred from later SEC restatements."

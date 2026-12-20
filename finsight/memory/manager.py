@@ -3,13 +3,14 @@
 import json
 import sqlite3
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 from pydantic import Field
 
+from finsight.models.digest import CompanyState, DigestEvent
 from finsight.models.schemas import Company, Model, ResearchReport
 from finsight.models.thesis import Evidence, JournalEntry, Thesis
-from finsight.tools.thesis import evidence_from
 
 
 class Preferences(Model):
@@ -37,6 +38,8 @@ class MemoryManager:
                 CREATE TABLE IF NOT EXISTS theses (ticker TEXT, demo INTEGER, body TEXT, PRIMARY KEY (ticker, demo));
                 CREATE TABLE IF NOT EXISTS journal (id TEXT PRIMARY KEY, ticker TEXT, demo INTEGER, body TEXT);
                 CREATE TABLE IF NOT EXISTS evidence (ticker TEXT, demo INTEGER, metric TEXT, body TEXT, PRIMARY KEY (ticker, demo, metric));
+                CREATE TABLE IF NOT EXISTS check_states (ticker TEXT, demo INTEGER, body TEXT, PRIMARY KEY (ticker, demo));
+                CREATE TABLE IF NOT EXISTS digest_events (id TEXT PRIMARY KEY, demo INTEGER, created TEXT, body TEXT);
             """)
 
     @contextmanager
@@ -108,14 +111,38 @@ class MemoryManager:
             )
             return {r[0]: Evidence.model_validate_json(r[1]) for r in rows}
 
-    def record_evidence(self, report: ResearchReport):
+    def record_evidence(self, ticker: str, demo: bool, evidence: dict[str, Evidence]):
         """Automatic, like run tracking: the latest figures that conditions are checked on."""
-        rows = [
-            (report.company.ticker, report.demo, metric, item.model_dump_json())
-            for metric, item in evidence_from(report).items()
-        ]
+        rows = [(ticker, demo, name, item.model_dump_json()) for name, item in evidence.items()]
         with self.connect() as db:
             db.executemany("INSERT OR REPLACE INTO evidence VALUES (?,?,?,?)", rows)
+
+    def check_state(self, ticker: str, demo: bool) -> CompanyState | None:
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT body FROM check_states WHERE ticker=? AND demo=?", (ticker, demo)
+            ).fetchone()
+        return CompanyState.model_validate_json(row[0]) if row else None
+
+    def save_check(self, state: CompanyState, events: list[DigestEvent]):
+        """Store both together, so an interrupted check is repeated and never half-recorded."""
+        with self.connect() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO check_states VALUES (?,?,?)",
+                (state.ticker, state.demo, state.model_dump_json()),
+            )
+            db.executemany(
+                "INSERT OR IGNORE INTO digest_events VALUES (?,?,?,?)",
+                [(e.id, e.demo, e.created_at.isoformat(), e.model_dump_json()) for e in events],
+            )
+
+    def digest_events(self, demo: bool, since: datetime) -> list[DigestEvent]:
+        with self.connect() as db:
+            rows = db.execute(
+                "SELECT body FROM digest_events WHERE demo=? AND created>=? ORDER BY created DESC",
+                (demo, since.isoformat()),
+            )
+            return [DigestEvent.model_validate_json(r[0]) for r in rows]
 
     def apply_approved(self, action_id: str, action: dict) -> str:
         """Called only by the post-interrupt workflow node; effects are replay-safe by action id."""

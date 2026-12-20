@@ -8,6 +8,7 @@ import streamlit as st
 from finsight.agents.chat import answer, persistence_intent
 from finsight.comparison_ui import comparison_panel, comparison_target, create_comparison
 from finsight.config import Settings
+from finsight.digest_ui import digest_panel
 from finsight.errors import error_message
 from finsight.memory.manager import MemoryManager
 from finsight.models.schemas import PriceHistory, ResearchReport, ResearchRequest
@@ -227,6 +228,7 @@ def main():
             "Overview",
             "Scorecard",
             "My thesis",
+            "Digest",
             "Financials",
             "Market & valuation",
             "Filing risks",
@@ -293,6 +295,8 @@ def main():
     with tabs[2]:
         thesis_panel(settings, memory, report, queue_action)
     with tabs[3]:
+        digest_panel(settings, memory)
+    with tabs[4]:
         if report and report.fundamental:
             frame = (
                 pd.DataFrame.from_dict(report.fundamental.metrics, orient="index")
@@ -318,7 +322,7 @@ def main():
             )
         else:
             st.info("Run research with Fundamentals selected to see annual financials.")
-    with tabs[4]:
+    with tabs[5]:
         if report and report.market:
             reference = report.artifacts.get("market")
             if reference:
@@ -365,7 +369,7 @@ def main():
                 st.caption(warning)
         else:
             st.info("Run research with Market selected to see price history and risk metrics.")
-    with tabs[5]:
+    with tabs[6]:
         if report and report.risk:
             st.subheader(f"{report.risk.filing_type} · filed {report.risk.filing_date}")
             for finding in (
@@ -385,7 +389,7 @@ def main():
             st.caption("Sections identified: " + ", ".join(report.risk.source_sections))
         else:
             st.info("Run research with Risk selected to inspect filing evidence.")
-    with tabs[6]:
+    with tabs[7]:
         if report:
             st.caption(
                 "Follow-ups use this research run. Live conversations are checkpointed and older messages are summarized when needed."
@@ -440,7 +444,7 @@ def main():
                     st.error(f"Follow-up unavailable: {error_message(exc, 300)}")
         else:
             st.info("Complete a research run to start an evidence-based conversation.")
-    with tabs[7]:
+    with tabs[8]:
         if report:
             st.caption(f"Run {report.run_id} · checkpoints stored in SQLite")
             st.dataframe(report.activity, hide_index=True, width="stretch")
@@ -449,7 +453,7 @@ def main():
                 st.info(
                     "Demo exercises MCP, deterministic workflow and persistence. Real specialist reasoning is enabled in Live mode."
                 )
-    with tabs[8]:
+    with tabs[9]:
         if report:
             st.dataframe(
                 pd.DataFrame([s.model_dump(mode="json") for s in report.sources]),
@@ -459,7 +463,7 @@ def main():
         st.subheader("Calculation definitions")
         for name, formula in FORMULAS.items():
             st.markdown(f"**{name}** — {formula}")
-    with tabs[9]:
+    with tabs[10]:
         left, right = st.columns(2)
         with left:
             st.subheader("Watchlist & preferences")
@@ -505,7 +509,7 @@ def main():
                         st.rerun()
                     except Exception as exc:
                         st.error(f"Could not resume: {error_message(exc, 300)}")
-    with tabs[10]:
+    with tabs[11]:
         comparison_panel(settings, report)
     st.divider()
     st.caption(

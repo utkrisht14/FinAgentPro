@@ -57,3 +57,17 @@ def test_scorecard_thesis_and_journal_flow(tmp_path, monkeypatch):
     entry = memory.journal("MSFT", True)[0]
     assert entry.scorecard.ratings["Growth"]
     assert any("Waiting for a lower price" in t.value for t in app.text)
+
+
+def test_digest_check_from_dashboard(tmp_path, monkeypatch):
+    from finsight.memory.manager import MemoryManager
+
+    monkeypatch.setenv("FINSIGHT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("FINSIGHT_MODE", "demo")
+    memory = MemoryManager(tmp_path)
+    memory.apply_approved("a", {"kind": "add_watchlist", "ticker": "KO"})
+    app = AppTest.from_file("../app.py", default_timeout=60).run()
+    next(b for b in app.button if b.label == "Check now").click().run()
+    assert not app.exception
+    assert any("Changes found: 0" in s.value for s in app.success)
+    assert memory.check_state("KO", True).problems == []
