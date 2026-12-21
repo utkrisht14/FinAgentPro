@@ -1,11 +1,13 @@
 """Checkpointed deterministic evidence pipeline followed by Deep Agent interpretation."""
 
+import asyncio
 import logging
 import time
 from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from finsight.agents.changes import summarize_changes
 from finsight.agents.evidence import evidence_briefs
 from finsight.agents.models import make_model
 from finsight.agents.progress import AgentProgress
@@ -240,6 +242,7 @@ def build_research_graph(
             if analysis:
                 limitations.extend(analysis.warnings)
         findings = []
+        in_short = None
         if settings.mode == "demo":
             summary = (
                 "Synthetic demonstration of the research workflow. The example data illustrates "
@@ -260,6 +263,12 @@ def build_research_graph(
         else:
             progress = AgentProgress(on_event)
             progress.start("delegation")
+            # Runs alongside the specialists; a failure only loses the short summary.
+            in_short = (
+                asyncio.create_task(summarize_changes(make_model(settings), compared))
+                if compared
+                else None
+            )
             try:
                 tools = await mcp.agent_tools(settings.mode, request.ticker)
                 manager = build_manager(
@@ -305,7 +314,6 @@ def build_research_graph(
                     market.observations = narrative.market_findings
                 if risk:
                     risk.major_risks = narrative.risk_findings
-                    risk.change_findings = narrative.changes_since_last_year
                     risk.management_commentary = narrative.management_commentary
                     risk.liquidity_observations = narrative.liquidity_observations
                     risk.legal_or_regulatory_points = narrative.legal_or_regulatory_points
@@ -323,6 +331,14 @@ def build_research_graph(
                         "failed",
                         "AI interpretation unavailable",
                     )
+        if in_short:
+            try:
+                risk.change_findings = await in_short
+            except Exception as exc:
+                log.warning("run=%s change summary failed: %s", state["run_id"], exc)
+                limitations.append(
+                    f"The short summary of changes since last year failed: {str(exc)[:200]}"
+                )
         company = Company.model_validate(state["company"])
         report = ResearchReport(
             run_id=state["run_id"],

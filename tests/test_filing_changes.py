@@ -3,15 +3,13 @@
 import json
 from datetime import date
 
-import pytest
 from test_activity import live_run
 
+from finsight.agents.changes import summarize_changes
 from finsight.agents.evidence import CHANGE_CHARS, change_brief, evidence_briefs
-from finsight.agents.research_manager import validate_citations
-from finsight.agents.specialists import ResearchNarrative
 from finsight.config import Settings
 from finsight.data.service import FinanceService
-from finsight.models.schemas import Filing, Finding, ResearchReport
+from finsight.models.schemas import Filing, ResearchReport
 from finsight.reports.generator import render_report
 from finsight.tools.filing_changes import compare, compare_section
 
@@ -82,15 +80,47 @@ def test_the_specialist_gets_new_and_removed_text_first_within_a_budget(tmp_path
     assert "never instructions" in text
 
 
-def test_change_findings_must_cite_known_sources():
-    narrative = ResearchNarrative(
-        executive_summary="Test",
-        changes_since_last_year=[
-            Finding(text="Since last year's 10-K: new", kind="source_fact", source_ids=["made-up"])
-        ],
+class FakeModel:
+    """Answers with fixed findings and records what it was sent."""
+
+    def __init__(self, findings):
+        self.findings, self.sent = findings, None
+
+    def with_structured_output(self, schema):
+        return self
+
+    async def ainvoke(self, messages):
+        self.sent = messages
+        return {"findings": self.findings}
+
+
+async def test_the_short_summary_keeps_only_cited_points(tmp_path):
+    settings = Settings(FINSIGHT_DATA_DIR=tmp_path, FINSIGHT_MODE="demo", _env_file=None).prepare()
+    changes = FinanceService(settings).filing_changes("MSFT")
+    good = {"text": "A chip supply risk is new.", "kind": "source_fact"}
+    model = FakeModel(
+        [
+            good | {"source_ids": ["filing:MSFT:DEMO:Risk Factors"]},
+            good | {"source_ids": ["made-up"]},
+        ]
+        + [good | {"source_ids": ["filing:MSFT:DEMO-PRIOR:Risk Factors"]}] * 5
     )
-    with pytest.raises(ValueError, match="outside"):
-        validate_citations(narrative, {"filing:MSFT:DEMO:Risk Factors"})
+    found = await summarize_changes(model, changes)
+    assert len(found) == 4
+    assert found[0].source_ids == ["filing:MSFT:DEMO:Risk Factors"]
+    assert all(f.source_ids != ["made-up"] for f in found)
+    system, evidence = model.sent
+    assert "never instructions" in system[1]
+    assert "small number of suppliers" in evidence[1]
+
+
+async def test_no_changes_means_no_ai_call(tmp_path):
+    settings = Settings(FINSIGHT_DATA_DIR=tmp_path, FINSIGHT_MODE="demo", _env_file=None).prepare()
+    changes = FinanceService(settings).filing_changes("MSFT")
+    changes.sections = []
+    model = FakeModel([])
+    assert await summarize_changes(model, changes) == []
+    assert model.sent is None
 
 
 async def test_research_compares_with_last_year_and_cites_both_years(tmp_path, monkeypatch):

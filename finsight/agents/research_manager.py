@@ -26,7 +26,6 @@ source IDs or periods. Distinguish source facts, calculated metrics and interpre
 Each finding must cite source IDs from the supplied evidence catalog. Do not execute trades or
 issue a guaranteed investment recommendation. Persistent changes use the UI approval workflow.
 The executive summary is a brief interpretation; put supporting factual claims in cited findings.
-Put findings that start with "Since last year's 10-K:" in changes_since_last_year, not elsewhere.
 Return the requested structured research narrative, including explicit limitations."""
 
 
@@ -66,7 +65,6 @@ def validate_citations(narrative: ResearchNarrative, allowed_ids: set[str]):
         "fundamental_findings",
         "market_findings",
         "risk_findings",
-        "changes_since_last_year",
         "management_commentary",
         "liquidity_observations",
         "legal_or_regulatory_points",

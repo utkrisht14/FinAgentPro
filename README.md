@@ -158,7 +158,7 @@ When research includes Risk, the Filing risks tab starts by comparing the latest
 - **Reworded** paragraphs are shown before and after.
 - Changes in numbers or years alone are ignored, and table rows are skipped, since the figures come from the financial data.
 
-The filing specialist receives the new and removed text, about 2,000 words shared between the sections, and writes an "In short" summary of up to four points. Each point cites the section of the year it comes from. The comparison is skipped for a 10-Q request, and a section missing in either year is named as a limitation. Saved reports and the Markdown export keep it.
+One separate AI call receives the changed text, about 2,000 words shared between the sections with new and removed text first, and writes an "In short" summary of up to four points. It runs alongside the specialists, so the summary still appears if they fail. Each point must cite the section of the year it comes from; a point citing anything else is dropped. The filing specialist also sees the changes. The comparison is skipped for a 10-Q request, and a section missing in either year is named as a limitation. Saved reports and the Markdown export keep it.
 
 ### Skills, state and memory
 
