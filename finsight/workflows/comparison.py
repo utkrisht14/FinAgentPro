@@ -5,6 +5,7 @@ from datetime import date
 from pydantic import Field
 
 from finsight.models.schemas import Company, Model, ResearchReport, ResearchRequest, Source
+from finsight.tools.labels import describe
 
 
 class ComparisonRow(Model):
@@ -29,6 +30,8 @@ class ComparisonReport(Model):
     rows: list[ComparisonRow]
     warnings: list[str]
     sources: list[Source]
+    # ticker -> metric -> fiscal year end -> value, for the comparison charts.
+    history: dict[str, dict[str, dict[str, float | None]]] = Field(default_factory=dict)
 
 
 METRICS = {
@@ -42,6 +45,20 @@ METRICS = {
     "debt": ("USD", ["short_term_debt", "long_term_debt"]),
     "debt_to_equity": ("multiple", ["short_term_debt", "long_term_debt", "equity"]),
 }
+
+
+HISTORY = ("revenue", "operating_margin", "fcf_margin", "roic")
+
+
+def yearly(report: ResearchReport) -> dict[str, dict[str, float | None]]:
+    if not report.fundamental:
+        return {}
+    return {
+        metric: {
+            period: values.get(metric) for period, values in report.fundamental.metrics.items()
+        }
+        for metric in HISTORY
+    }
 
 
 def compare_reports(left: ResearchReport, right: ResearchReport) -> ComparisonReport:
@@ -155,6 +172,7 @@ def compare_reports(left: ResearchReport, right: ResearchReport) -> ComparisonRe
         rows=rows,
         warnings=warnings,
         sources=list({s.id: s for s in left.sources + right.sources}.values()),
+        history={left.company.ticker: yearly(left), right.company.ticker: yearly(right)},
     )
 
 
@@ -164,21 +182,19 @@ def render_comparison(report: ComparisonReport) -> str:
         "",
         "SYNTHETIC DEMO" if report.demo else "Evidence-based financial comparison",
         "",
-        f"| Metric | Unit | {report.left_ticker} | {report.right_ticker} | Periods (left / right) |",
-        "|---|---|---:|---:|---|",
+        f"| Measure | {report.left_ticker} | {report.right_ticker} | Periods (left / right) |",
+        "|---|---:|---:|---|",
     ]
     for row in report.rows:
-        left = "Unavailable" if row.left_value is None else f"{row.left_value:,.4f}"
-        right = "Unavailable" if row.right_value is None else f"{row.right_value:,.4f}"
+        name, left, _ = describe(row.metric, row.left_value)
+        right = describe(row.metric, row.right_value)[1]
         left += " (estimated)" if row.left_estimated else ""
         right += " (estimated)" if row.right_estimated else ""
-        lines.append(
-            f"| {row.metric} | {row.unit} | {left} | {right} | {row.left_period} / {row.right_period} |"
-        )
+        lines.append(f"| {name} | {left} | {right} | {row.left_period} / {row.right_period} |")
     lines += ["", "## Coverage notes"] + [f"- {w}" for w in report.warnings]
     lines += ["", "## Row evidence"]
     lines += [
-        f"- {r.metric}: left [{', '.join(r.left_sources)}]; right [{', '.join(r.right_sources)}]"
+        f"- {describe(r.metric, None)[0]}: left [{', '.join(r.left_sources)}]; right [{', '.join(r.right_sources)}]"
         for r in report.rows
     ]
     lines += ["", "## Sources"] + [f"- {s.id}: [{s.label}]({s.url})" for s in report.sources]

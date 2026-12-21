@@ -1,10 +1,10 @@
-from finsight.tools.market_labels import MARKET_LABELS, describe
+from finsight.tools.labels import LABELS, describe
 
 
 def test_market_figures_read_as_plain_english():
     assert describe("pb_fy", 7.5901) == (
         "Price / book value (P/B)",
-        "7.6x",
+        "7.59x",
         "Market value ÷ shareholders' equity",
     )
     assert describe("market_cap", 3357753737216)[1] == "$3.36 trillion"
@@ -15,5 +15,12 @@ def test_market_figures_read_as_plain_english():
 
 
 def test_every_name_avoids_code_style():
-    for name, _, meaning in MARKET_LABELS.values():
+    for name, _, meaning in LABELS.values():
         assert "_" not in name and meaning
+
+
+def test_financial_figures_read_as_plain_english():
+    assert describe("revenue", 281724000000)[:2] == ("Revenue", "$281.72 billion")
+    assert describe("operating_margin", 0.4562)[1] == "45.6%"
+    assert describe("debt_to_equity", 0.1256)[:2] == ("Debt / equity", "0.13x")
+    assert describe("pe_fy", 25.1049)[1] == "25.1x"
