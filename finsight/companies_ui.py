@@ -18,15 +18,24 @@ def _plain(text: str) -> str:
     return text.replace("$", r"\$")
 
 
+CARDS_PER_ROW = 3
+
+
 def companies_panel(settings, memory, queue_action) -> None:
     demo = settings.mode == "demo"
-    st.subheader("My companies")
-    st.caption(
-        "Your watchlist and every company with a thesis that is not marked passed. Built from "
-        "your saved checks, theses and reports, with no AI."
-    )
-    top = st.columns([1, 2, 1])
-    if top[0].button("Check now", type="primary", key="companies:check"):
+    companies = company_statuses(memory, demo)
+    waiting = sum(c.needs_attention for c in companies)
+    head, check = st.columns([4, 1], vertical_alignment="bottom")
+    with head:
+        st.markdown("### Your companies")
+        if companies:
+            noun = "company needs" if waiting == 1 else "companies need"
+            last = max((c.checked_at for c in companies if c.checked_at), default=None)
+            st.caption(
+                (f"{waiting} {noun} your attention" if waiting else "Nothing needs your attention")
+                + (f" · last checked {last:%d %b %Y, %H:%M} UTC" if last else " · not checked yet")
+            )
+    if check.button("Check now", key="companies:check", width="stretch"):
         try:
             with st.spinner("Checking followed companies…"):
                 changes = run_digest(settings)
@@ -34,22 +43,59 @@ def companies_panel(settings, memory, queue_action) -> None:
             st.rerun()
         except Exception as exc:
             st.error(f"The check could not finish: {error_message(exc, 300)}")
-    with top[1]:
-        new = company_search(settings, "Add a company", "", key="companies:add")
-    if top[2].button("Add to watchlist…", key="companies:add-button", disabled=not new):
-        queue_action(settings, {"kind": "add_watchlist", "ticker": new})
-
-    companies = company_statuses(memory, demo)
     if not companies:
-        st.info("No companies yet. Add one above, or write a thesis in the My thesis tab.")
+        st.info("No companies yet. Add one below, or write a thesis in the My thesis tab.")
+    for start in range(0, len(companies), CARDS_PER_ROW):
+        columns = st.columns(CARDS_PER_ROW)
+        for column, company in zip(columns, companies[start : start + CARDS_PER_ROW], strict=False):
+            with column:
+                _card(company)
+    with st.expander("Add a company"):
+        left, right = st.columns([3, 1], vertical_alignment="bottom")
+        with left:
+            new = company_search(settings, "Company to add", "", key="companies:add")
+        if right.button("Add to watchlist…", key="companies:add-button", width="stretch"):
+            if new:
+                queue_action(settings, {"kind": "add_watchlist", "ticker": new})
+            else:
+                st.error("Choose a company first.")
+    if not companies:
         return
-    st.dataframe(pd.DataFrame([_row(c) for c in companies]), hide_index=True, width="stretch")
-    st.caption(
-        f"Changes cover the last {RECENT_DAYS} days. 🔴 an important change, ⚠️ a broken "
-        "condition, 🟠 a review that is due. Companies needing attention come first."
+    with st.expander("All companies as a table"):
+        st.dataframe(pd.DataFrame([_row(c) for c in companies]), hide_index=True, width="stretch")
+        st.caption(
+            f"Changes cover the last {RECENT_DAYS} days. 🔴 an important change, ⚠️ a broken "
+            "condition, 🟠 a review that is due."
+        )
+    st.markdown("#### Company details")
+    choice = st.selectbox(
+        "Company details",
+        [c.ticker for c in companies],
+        key="companies:choice",
+        label_visibility="collapsed",
     )
-    choice = st.selectbox("Company details", [c.ticker for c in companies], key="companies:choice")
     _details(settings, memory, next(c for c in companies if c.ticker == choice), queue_action)
+
+
+def _card(company) -> None:
+    label, color, line = company.attention()
+    with st.container(border=True):
+        top, badge = st.columns([1, 2], vertical_alignment="center")
+        top.markdown(f"**{company.ticker}**")
+        with badge:
+            st.badge(label, color=color)
+        st.caption(f"{company.name or company.ticker} · {company.status.capitalize()}")
+        st.markdown(_plain(line))
+        figures = [
+            f"{text} {_number(company.numbers.get(key), True)}"
+            for key, text in (("roic", "ROIC"), ("operating_margin", "Op. margin"))
+            if company.numbers.get(key) is not None
+        ]
+        st.caption(
+            " · ".join(figures + [company.rating_summary()])
+            if company.ratings or figures
+            else "No saved report or check yet"
+        )
 
 
 def _row(company) -> dict:

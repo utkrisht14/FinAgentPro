@@ -26,6 +26,7 @@ class CompanyStatus(Model):
     """Everything the My companies page shows for one company."""
 
     ticker: str
+    name: str = ""
     status: str = "watching"
     on_watchlist: bool = False
     thesis: Thesis | None = None
@@ -48,6 +49,25 @@ class CompanyStatus(Model):
     @property
     def broken(self) -> list[str]:
         return [check.label for check in self.conditions if check.status == "broken"]
+
+    def attention(self) -> tuple[str, str, str]:
+        """Card label, its colour and the one line that matters most, most serious first."""
+        important = [e for e in self.changes if e.urgent]
+        if important:
+            return "Important change", "red", important[0].detail
+        if self.broken:
+            return "Condition broken", "red", f"Broken: {self.broken[0]}"
+        if self.review_overdue and self.thesis:
+            return "Review due", "orange", f"Your review was due on {self.thesis.review_date}"
+        if self.checked_at is None:
+            return "Not checked yet", "gray", "Use Check now to record a starting point"
+        if self.changes:
+            return "Updated", "blue", self.changes[0].detail
+        return "On track", "green", f"Nothing new in the last {RECENT_DAYS} days"
+
+    @property
+    def needs_attention(self) -> bool:
+        return self.attention()[1] in ("red", "orange")
 
     def rating_summary(self) -> str:
         if not self.ratings:
@@ -97,6 +117,7 @@ def company_statuses(memory, demo: bool, today: date | None = None) -> list[Comp
             item.problems = state.problems
         report = reports.get(ticker)
         if report:
+            item.name = report.company.name
             item.report_id, item.report_date = report.run_id, report.created_at
             item.numbers = _numbers(report)
         result.append(item)
