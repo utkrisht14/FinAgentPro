@@ -1,9 +1,32 @@
 [theme]
-primaryColor = "#1d7268"
-backgroundColor = "#f5f7f5"
-secondaryBackgroundColor = "#ecf0ed"
-textColor = "#172c32"
-font = "sans-serif"
+base = "light"
+primaryColor = "#1b365d"
+backgroundColor = "#fafaf8"
+secondaryBackgroundColor = "#f0f1ee"
+textColor = "#1c2127"
+linkColor = "#1b365d"
+borderColor = "#e1e3df"
+dataframeBorderColor = "#e8e9e6"
+dataframeHeaderBackgroundColor = "#f4f5f2"
+showWidgetBorder = true
+baseRadius = "6px"
+buttonRadius = "6px"
+# System fonts only: nothing is downloaded. Segoe UI and Georgia on Windows.
+font = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
+headingFont = "Georgia, 'Times New Roman', serif"
+headingFontWeights = [500, 500, 500, 500, 500, 500]
+baseFontSize = 15
+metricValueFontSize = "1.6rem"
+metricValueFontWeight = 500
+chartCategoricalColors = ["#1b365d", "#5b7fa6", "#b08d57", "#6b8f71", "#8c6d8f"]
+greenColor = "#2f6b4f"
+redColor = "#a63a32"
+orangeColor = "#a86b1d"
+blueColor = "#1b365d"
+
+[theme.sidebar]
+backgroundColor = "#f3f4f1"
+secondaryBackgroundColor = "#e9ebe7"
 
 [server]
 headless = true

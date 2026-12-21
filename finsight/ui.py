@@ -1,5 +1,4 @@
 import asyncio
-import html
 
 import pandas as pd
 import plotly.express as px
@@ -18,11 +17,22 @@ from finsight.models.schemas import PriceHistory, ResearchReport, ResearchReques
 from finsight.reports.generator import render_report
 from finsight.runtime import approval, pending_approvals, run_research
 from finsight.scorecard_ui import scorecard_panel
+from finsight.style import (
+    Citations,
+    esc,
+    figures_table,
+    finding_html,
+    footer,
+    key_figures,
+    masthead,
+    report_header,
+    section,
+)
 from finsight.thesis_ui import review_note, thesis_panel
 from finsight.tools.calculations import FORMULAS
 from finsight.tools.capital import cash_rows, percent
 
-COLORS = ["#1d7268", "#496daa", "#c3854a", "#7659a0"]
+COLORS = ["#1b365d", "#5b7fa6", "#b08d57", "#6b8f71"]
 
 
 def amount(value, percent=False):
@@ -33,15 +43,29 @@ def amount(value, percent=False):
     return f"${value / 1e9:,.1f}B" if abs(value) >= 1e9 else f"${value:,.0f}"
 
 
+def label(column: str) -> str:
+    """net_income -> Net income, for chart legends."""
+    return column.replace("_", " ").capitalize().replace("Roic", "ROIC").replace("Eps", "EPS")
+
+
 def chart(frame, columns, title, percent=False):
+    names = {c: label(c) for c in columns}
+    frame = frame.rename(columns=names)
     figure = px.line(
-        frame, x="Period", y=columns, color_discrete_sequence=COLORS, markers=True, title=title
+        frame,
+        x="Period",
+        y=list(names.values()),
+        color_discrete_sequence=COLORS,
+        markers=True,
+        title=title,
     )
     figure.update_layout(
         height=330,
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font_family="sans-serif",
+        font_family="Segoe UI, Helvetica Neue, Arial, sans-serif",
+        font_color="#1c2127",
+        title_font=dict(family="Georgia, serif", size=16),
         margin=dict(l=8, r=8, t=48, b=15),
         legend_title_text="",
         legend=dict(orientation="h", y=-0.2),
@@ -50,7 +74,7 @@ def chart(frame, columns, title, percent=False):
     )
     if len(frame) and isinstance(frame["Period"].iloc[0], str):
         figure.update_xaxes(type="category")
-    figure.update_yaxes(tickformat=".0%" if percent else ".3s", gridcolor="#e6ebe8")
+    figure.update_yaxes(tickformat=".0%" if percent else ".3s", gridcolor="#e8e9e6")
     st.plotly_chart(figure, width="stretch")
 
 
@@ -93,32 +117,11 @@ def approval_panel(settings):
 
 def main():
     st.set_page_config(page_title="FinSight · Research workspace", page_icon="◈", layout="wide")
-    st.markdown(
-        """<style>
-    .stApp {background:#f5f7f5;color:#172c32}
-    [data-testid="stSidebar"] {background:#ecf0ed;border-right:1px solid #dce4df}
-    .block-container {padding-top:4.2rem;max-width:1480px}
-    h1,h2,h3 {letter-spacing:-.035em}
-    .eyebrow {font-size:11px;letter-spacing:.18em;font-weight:700;color:#52736c;margin-bottom:10px}
-    .hero {background:#142f36;border-radius:14px;padding:32px 36px;margin:18px 0 24px;color:#f1f6f3}
-    .hero h2 {color:#f1f6f3;font-size:32px;margin:4px 0 12px}
-    .hero p {color:#b8ceca;margin:0;max-width:720px;font-size:15px;line-height:1.65}
-    .pill {display:inline-block;background:#26474b;padding:4px 10px;border-radius:20px;font-size:11px;letter-spacing:.08em;color:#bfdfd6}
-    [data-testid="stMetric"] {background:white;border:1px solid #e0e7e1;border-radius:10px;padding:15px}
-    [data-testid="stMetricLabel"] {font-size:12px;color:#647b73}
-    [data-testid="stMetricValue"] {font-size:26px}
-    .stTabs [data-baseweb="tab-list"] {gap:18px}
-    .stTabs [data-baseweb="tab"] {font-size:13px}
-    </style>""",
-        unsafe_allow_html=True,
-    )
     settings = Settings().prepare()
     memory = MemoryManager(settings.data_dir)
     prefs = memory.preferences()
     with st.sidebar:
-        st.markdown("## ◈ FinSight")
-        st.caption("FINANCIAL RESEARCH WORKSPACE")
-        st.divider()
+        st.markdown("### New research")
         mode = st.selectbox(
             "Data mode",
             ["Demo · offline", "Live · SEC + market"],
@@ -144,23 +147,15 @@ def main():
             ticker, run = again, True
         st.caption("Annual USD financials · Adjusted daily prices")
         st.divider()
-        st.markdown("**Your watchlist**")
-        watchlist = memory.watchlist()
-        st.write(" · ".join(watchlist) if watchlist else "No companies saved yet.")
         st.caption(f"Model: {settings.llm_provider} / {settings.llm_model}")
         with st.expander("Connection setup"):
             st.write(
                 "Live mode needs SEC_USER_AGENT and a running Ollama model, or a hosted LLM key. Configure .env; optional macro needs FRED_API_KEY."
             )
-    st.markdown(
-        '<div class="eyebrow">RESEARCH / EVIDENCE / PERSPECTIVE</div>', unsafe_allow_html=True
-    )
-    st.title("Make the evidence visible.")
-    st.caption("Company fundamentals, market context and filing risks in one research workspace.")
+    masthead(settings.mode == "demo")
     if settings.mode == "demo":
-        st.info(
-            "Demo mode · All financial values, prices and filing excerpts are synthetic. No LLM or API key is used.",
-            icon="ℹ️",
+        st.caption(
+            "Demo mode: every figure, price and filing excerpt is synthetic. No AI or API key is used."
         )
     # A fixed slot: notices coming and going must not reset the selected tab below.
     with st.container():
@@ -199,48 +194,9 @@ def main():
         if "report" in st.session_state
         else None
     )
+    estimated = report.fundamental.estimated_metrics if report and report.fundamental else []
     if report:
-        label = "SYNTHETIC DEMO" if report.demo else "LIVE RESEARCH"
-        st.markdown(
-            f'<div class="hero"><span class="pill">{label} / {report.request.years} ANNUAL PERIODS</span>'
-            f'<h2>{html.escape(report.company.ticker)} <span style="font-weight:300">/ {html.escape(report.company.name)}</span></h2>'
-            f"<p>{html.escape(report.executive_summary)}</p></div>",
-            unsafe_allow_html=True,
-        )
-        metrics = (
-            list(report.fundamental.metrics.values())[-1]
-            if report.fundamental and report.fundamental.metrics
-            else {}
-        )
-        estimated = report.fundamental.estimated_metrics if report.fundamental else []
-        columns = st.columns(5)
-        for col, label, key, percent in zip(
-            columns,
-            ["Revenue growth", "Operating margin", "Free cash flow", "Borrowings", "1-year return"],
-            ["revenue_growth", "operating_margin", "free_cash_flow", "debt", "one_year_return"],
-            [True, True, False, False, True],
-            strict=True,
-        ):
-            value = (
-                report.market.return_metrics.get(key)
-                if key == "one_year_return" and report.market
-                else metrics.get(key)
-            )
-            col.metric(label + (" (est.)" if key in estimated else ""), amount(value, percent))
-        st.caption(
-            "Financial cards use the latest reported annual period; market return ends on the latest available trading date."
-            + (
-                " Operating margin is estimated from pre-tax income + interest expense."
-                if "operating_margin" in estimated
-                else ""
-            )
-        )
-    else:
-        st.markdown(
-            '<div class="hero"><span class="pill">YOUR RESEARCH DESK</span><h2>A company. A question. A clearer picture.</h2>'
-            "<p>Start with a ticker and choose what to investigate. Follow the evidence from source filings to calculated metrics, then explore the findings.</p></div>",
-            unsafe_allow_html=True,
-        )
+        report_header(report)
     companies_tab, *tabs = st.tabs(
         [
             "My companies",
@@ -249,10 +205,10 @@ def main():
             "My thesis",
             "Digest",
             "Financials",
-            "Market & valuation",
+            "Valuation",
             "Filing risks",
-            "Research chat",
-            "Agent activity",
+            "Chat",
+            "Activity",
             "Sources",
             "Library",
             "Comparison",
@@ -262,55 +218,12 @@ def main():
         companies_panel(settings, memory, queue_action)
     with tabs[0]:
         if report:
-            st.subheader("Research brief")
-            st.write(report.executive_summary)
-            for finding in report.findings:
-                st.markdown(f"**{finding.kind.replace('_', ' ').title()}** · {finding.text}")
-                st.caption("Sources: " + ", ".join(finding.source_ids))
-            with st.expander("Research plan", expanded=True):
-                for i, step in enumerate(report.plan, 1):
-                    st.write(f"{i}. {step}")
-            with st.expander(f"Limitations & data coverage ({len(report.limitations)})"):
-                for limitation in report.limitations:
-                    st.write("• " + limitation)
-            if report.macro:
-                st.subheader("Macro context")
-                st.json(report.macro)
-            cols = st.columns(3)
-            cols[0].download_button(
-                "Export Markdown",
-                render_report(report),
-                file_name=f"{report.company.ticker}_research.md",
-                mime="text/markdown",
-                width="stretch",
-            )
-            cols[1].download_button(
-                "Export evidence JSON",
-                report.model_dump_json(indent=2),
-                file_name=f"{report.company.ticker}_evidence.json",
-                mime="application/json",
-                width="stretch",
-            )
-            if cols[2].button("Save report…", width="stretch"):
-                queue_action(
-                    settings, {"kind": "save_report", "report": report.model_dump(mode="json")}
-                )
+            research_note(settings, report)
         else:
-            st.subheader("Three perspectives, one evidence trail")
-            cols = st.columns(3)
-            for col, title, body in zip(
-                cols,
-                ["01 / Fundamentals", "02 / Market context", "03 / Filing risks"],
-                [
-                    "Annual growth, margins and cash flow calculated in Python.",
-                    "Returns, historical volatility and peak-to-trough drawdown.",
-                    "SEC filing excerpts with source references and coverage notes.",
-                ],
-                strict=True,
-            ):
-                with col.container(border=True):
-                    st.markdown(f"**{title}**")
-                    st.write(body)
+            st.info(
+                "Run research from the sidebar to see a research note here, or open a saved "
+                "report from My companies or Library."
+            )
     with tabs[1]:
         scorecard_panel(report)
     with tabs[2]:
@@ -564,10 +477,7 @@ def main():
                         st.error(f"Could not resume: {error_message(exc, 300)}")
     with tabs[11]:
         comparison_panel(settings, report)
-    st.divider()
-    st.caption(
-        "FINSIGHT / Research and education. No trade execution or guaranteed investment advice."
-    )
+    footer()
 
 
 SHOWN_CHANGES = 25  # Per list; a heavily rewritten filing can change hundreds of paragraphs.
@@ -577,26 +487,31 @@ def _plain(text: str) -> str:
     return text.replace("$", r"\$")  # Two $ signs would show as a formula.
 
 
+def filing_name(filing) -> str:
+    year = f"fiscal {filing.fiscal_year} " if filing.fiscal_year else ""
+    return f"the {year}10-K filed {filing.filed}"
+
+
 def show_changes(risk, sources: dict) -> None:
     """What changed since last year's 10-K: Python's comparison, then the AI's short summary."""
     changes = risk.changes
     st.markdown("#### What changed since last year's 10-K")
     st.caption(
-        f"Fiscal {changes.current.fiscal_year or '?'} (filed {changes.current.filed}) compared "
-        f"with fiscal {changes.previous.fiscal_year or '?'} (filed {changes.previous.filed}). "
+        f"T{filing_name(changes.current)[1:]} compared with "
+        f"{filing_name(changes.previous)}. "
         "Found by comparing wording in Python; changes in numbers alone are ignored."
     )
     if changes.sections:
         st.dataframe(
             [
                 {
-                    "Section": section.name,
-                    "New": len(section.new),
-                    "Removed": len(section.removed),
-                    "Reworded": len(section.reworded),
-                    "Unchanged": section.unchanged,
+                    "Section": part.name,
+                    "New": len(part.new),
+                    "Removed": len(part.removed),
+                    "Reworded": len(part.reworded),
+                    "Unchanged": part.unchanged,
                 }
-                for section in changes.sections
+                for part in changes.sections
             ],
             hide_index=True,
         )
@@ -606,22 +521,22 @@ def show_changes(risk, sources: dict) -> None:
             st.markdown(_plain(finding.text))
             labels = [sources[i].label if i in sources else i for i in finding.source_ids]
             st.caption("Sources: " + ", ".join(labels))
-    for section in changes.sections:
-        for kind, items in (("new", section.new), ("removed", section.removed)):
+    for part in changes.sections:
+        for kind, items in (("new", part.new), ("removed", part.removed)):
             if items:
-                with st.expander(f"{section.name} · {len(items)} {kind}"):
+                with st.expander(f"{part.name} · {len(items)} {kind}"):
                     for text in items[:SHOWN_CHANGES]:
                         st.markdown(f"- {_plain(text)}")
                     if len(items) > SHOWN_CHANGES:
                         st.caption(f"And {len(items) - SHOWN_CHANGES} more.")
-        if section.reworded:
-            with st.expander(f"{section.name} · {len(section.reworded)} reworded"):
-                for pair in section.reworded[:SHOWN_CHANGES]:
+        if part.reworded:
+            with st.expander(f"{part.name} · {len(part.reworded)} reworded"):
+                for pair in part.reworded[:SHOWN_CHANGES]:
                     st.markdown(f"**Before:** {_plain(pair.before)}")
                     st.markdown(f"**Now:** {_plain(pair.after)}")
                     st.divider()
-                if len(section.reworded) > SHOWN_CHANGES:
-                    st.caption(f"And {len(section.reworded) - SHOWN_CHANGES} more.")
+                if len(part.reworded) > SHOWN_CHANGES:
+                    st.caption(f"And {len(part.reworded) - SHOWN_CHANGES} more.")
     for warning in changes.warnings:
         st.caption(warning)
 
@@ -657,3 +572,88 @@ def show_capital(capital, frame, estimated: bool) -> None:
     st.dataframe(cash_rows(capital), hide_index=True, width="stretch")
     for note in capital.notes:
         st.caption(note)
+
+
+NOTE_RISKS = 4  # The rest stay in the Filing risks tab.
+
+
+def research_note(settings, report) -> None:
+    """The report laid out as a research note: summary and cited findings, key figures beside."""
+    cites = Citations(report.sources)
+    main, side = st.columns([2.6, 1], gap="large")
+    with main:
+        st.markdown(
+            f'<div class="lede">{esc(report.executive_summary)}</div>', unsafe_allow_html=True
+        )
+        changes = report.risk.change_findings if report.risk else []
+        if changes:
+            section("What changed since last year's 10-K")
+            st.markdown(
+                "".join(
+                    f'<div class="changed">{esc(f.text)}{cites.marks(f.source_ids)}</div>'
+                    for f in changes
+                ),
+                unsafe_allow_html=True,
+            )
+        if report.findings:
+            section("Findings")
+            st.markdown(
+                "".join(finding_html(f, cites) for f in report.findings), unsafe_allow_html=True
+            )
+        risks = report.risk.major_risks[:NOTE_RISKS] if report.risk else []
+        if risks:
+            section("Main risks in the filing")
+            st.markdown("".join(finding_html(f, cites) for f in risks), unsafe_allow_html=True)
+            if len(report.risk.major_risks) > NOTE_RISKS:
+                st.caption("More in the Filing risks tab.")
+        if cites.order:
+            section("Sources")
+            st.markdown(cites.listing(), unsafe_allow_html=True)
+        with st.expander(f"Limitations and data coverage ({len(report.limitations)})"):
+            for limitation in report.limitations:
+                st.write("• " + limitation)
+        with st.expander("Research plan"):
+            for i, step in enumerate(report.plan, 1):
+                st.write(f"{i}. {step}")
+        if report.macro:
+            with st.expander("Macro context"):
+                st.json(report.macro)
+    with side:
+        section("Key figures")
+        st.markdown(figures_table(key_figures(report)), unsafe_allow_html=True)
+        estimated = report.fundamental.estimated_metrics if report.fundamental else []
+        st.caption(
+            "Latest fiscal year. Calculated in Python from SEC filings and market data."
+            + (
+                " Operating margin is estimated from pre-tax income + interest expense."
+                if "operating_margin" in estimated
+                else ""
+            )
+        )
+        card = report.scorecard
+        if card and card.areas:
+            section("Scorecard")
+            st.markdown(
+                figures_table([(area.name, area.rating) for area in card.areas]),
+                unsafe_allow_html=True,
+            )
+        st.caption("No price target or buy/sell rating.")
+        section("Export")
+        st.download_button(
+            "Markdown report",
+            render_report(report),
+            file_name=f"{report.company.ticker}_research.md",
+            mime="text/markdown",
+            width="stretch",
+        )
+        st.download_button(
+            "Evidence JSON",
+            report.model_dump_json(indent=2),
+            file_name=f"{report.company.ticker}_evidence.json",
+            mime="application/json",
+            width="stretch",
+        )
+        if st.button("Save report…", width="stretch", type="primary"):
+            queue_action(
+                settings, {"kind": "save_report", "report": report.model_dump(mode="json")}
+            )

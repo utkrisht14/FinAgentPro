@@ -290,9 +290,11 @@ The check runs while you are signed in to Windows. If the computer was off or as
 
 ## Dashboard
 
-The workspace includes My companies, Overview, Scorecard, My Thesis, Digest, Financials, Market & Valuation, Filing Risks, Research Chat, Agent Activity, Sources, Library and Comparison. Reports export as Markdown or JSON; the financial table also exports CSV. A screenshot is in `docs/screenshots/`.
+The workspace includes My companies, Overview, Scorecard, My thesis, Digest, Financials, Valuation, Filing risks, Chat, Activity, Sources, Library and Comparison. My companies is the home page: one card per company, with what needs attention first. A report reads like a research note: summary, findings with numbered sources, and key figures beside it. Reports export as Markdown or JSON; the financial table also exports CSV. Screenshots are in `docs/screenshots/`.
 
-![FinSight overview in live mode](docs/screenshots/overview.png)
+![My companies, the home page (demo data)](docs/screenshots/my-companies.png)
+
+![A report laid out as a research note (demo data)](docs/screenshots/research-note.png)
 
 Example prompts:
 

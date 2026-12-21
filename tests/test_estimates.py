@@ -174,7 +174,7 @@ def test_dashboard_marks_the_estimate(tmp_path, monkeypatch):
     app.session_state["report"] = report(dataset(), demo=True).model_dump(mode="json")
     app.run()
     assert not app.exception
-    assert "Operating margin (est.)" in [m.label for m in app.metric]
+    assert "<td>Operating margin (est.)</td>" in "".join(m.value for m in app.markdown)
     assert any("operating_margin (estimated)" in f.value.columns for f in app.dataframe)
     assert any("Uses estimated operating income" in c.value for c in app.caption)
     assert any("Operating margin is estimated" in c.value for c in app.caption)
