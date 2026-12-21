@@ -19,6 +19,7 @@ from finsight.runtime import approval, pending_approvals, run_research
 from finsight.scorecard_ui import scorecard_panel
 from finsight.thesis_ui import review_note, thesis_panel
 from finsight.tools.calculations import FORMULAS
+from finsight.tools.capital import cash_rows, percent
 
 COLORS = ["#1d7268", "#496daa", "#c3854a", "#7659a0"]
 
@@ -335,6 +336,9 @@ def main():
                     "pre-tax income + interest expense, which can include investment gains and "
                     "other non-operating items."
                 )
+            if report.fundamental.capital:
+                show_capital(report.fundamental.capital, frame, "roic" in estimated)
+                st.markdown("#### All yearly figures")
             st.dataframe(frame, width="stretch", hide_index=True)
             st.download_button(
                 "Download financial metrics CSV",
@@ -612,3 +616,36 @@ def show_changes(risk, sources: dict) -> None:
                     st.caption(f"And {len(section.reworded) - SHOWN_CHANGES} more.")
     for warning in changes.warnings:
         st.caption(warning)
+
+
+def show_capital(capital, frame, estimated: bool) -> None:
+    """ROIC and where the cash went; every number is calculated in Python from SEC figures."""
+    st.markdown("#### Return on capital and capital allocation")
+    roic = "roic (estimated)" if estimated else "roic"
+    columns = st.columns(4)
+    columns[0].metric("ROIC, latest year", percent(capital.latest_roic))
+    columns[1].metric("ROIC, average", percent(capital.average_roic))
+    columns[2].metric(
+        "Return on new capital",
+        percent(capital.new_capital_return),
+        help=f"Extra after-tax operating profit / extra invested capital, {capital.new_capital_years or 'not available'}.",
+    )
+    columns[3].metric(
+        "Change in share count",
+        percent(capital.share_change),
+        help=f"Diluted shares, {capital.share_change_years or 'not available'}. Negative means fewer shares.",
+    )
+    st.caption(
+        "ROIC = operating income after tax / average (equity + debt − cash). It needs the year "
+        "before, so the first year is empty. Calculated in Python from SEC figures, no AI."
+    )
+    left, right = st.columns(2)
+    with left:
+        chart(frame, [roic], "Return on invested capital", True)
+    with right:
+        chart(frame, ["stock_comp_to_revenue"], "Stock-based pay / revenue", True)
+    if capital.years:
+        st.markdown(f"**Where the cash went, {capital.years[0]} to {capital.years[-1]}**")
+    st.dataframe(cash_rows(capital), hide_index=True, width="stretch")
+    for note in capital.notes:
+        st.caption(note)
