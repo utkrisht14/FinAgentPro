@@ -394,6 +394,9 @@ def main():
     with tabs[6]:
         if report and report.risk:
             st.subheader(f"{report.risk.filing_type} · filed {report.risk.filing_date}")
+            if report.risk.changes:
+                show_changes(report.risk, {source.id: source for source in report.sources})
+                st.markdown("#### Risks in the latest filing")
             for finding in (
                 report.risk.major_risks
                 + report.risk.management_commentary
@@ -553,3 +556,59 @@ def main():
     st.caption(
         "FINSIGHT / Research and education. No trade execution or guaranteed investment advice."
     )
+
+
+SHOWN_CHANGES = 25  # Per list; a heavily rewritten filing can change hundreds of paragraphs.
+
+
+def _plain(text: str) -> str:
+    return text.replace("$", r"\$")  # Two $ signs would show as a formula.
+
+
+def show_changes(risk, sources: dict) -> None:
+    """What changed since last year's 10-K: Python's comparison, then the AI's short summary."""
+    changes = risk.changes
+    st.markdown("#### What changed since last year's 10-K")
+    st.caption(
+        f"Fiscal {changes.current.fiscal_year or '?'} (filed {changes.current.filed}) compared "
+        f"with fiscal {changes.previous.fiscal_year or '?'} (filed {changes.previous.filed}). "
+        "Found by comparing wording in Python; changes in numbers alone are ignored."
+    )
+    if changes.sections:
+        st.dataframe(
+            [
+                {
+                    "Section": section.name,
+                    "New": len(section.new),
+                    "Removed": len(section.removed),
+                    "Reworded": len(section.reworded),
+                    "Unchanged": section.unchanged,
+                }
+                for section in changes.sections
+            ],
+            hide_index=True,
+        )
+    for finding in risk.change_findings:
+        with st.container(border=True):
+            st.caption("IN SHORT · AI SUMMARY")
+            st.markdown(_plain(finding.text))
+            labels = [sources[i].label if i in sources else i for i in finding.source_ids]
+            st.caption("Sources: " + ", ".join(labels))
+    for section in changes.sections:
+        for kind, items in (("new", section.new), ("removed", section.removed)):
+            if items:
+                with st.expander(f"{section.name} · {len(items)} {kind}"):
+                    for text in items[:SHOWN_CHANGES]:
+                        st.markdown(f"- {_plain(text)}")
+                    if len(items) > SHOWN_CHANGES:
+                        st.caption(f"And {len(items) - SHOWN_CHANGES} more.")
+        if section.reworded:
+            with st.expander(f"{section.name} · {len(section.reworded)} reworded"):
+                for pair in section.reworded[:SHOWN_CHANGES]:
+                    st.markdown(f"**Before:** {_plain(pair.before)}")
+                    st.markdown(f"**Now:** {_plain(pair.after)}")
+                    st.divider()
+                if len(section.reworded) > SHOWN_CHANGES:
+                    st.caption(f"And {len(section.reworded) - SHOWN_CHANGES} more.")
+    for warning in changes.warnings:
+        st.caption(warning)

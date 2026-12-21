@@ -101,6 +101,24 @@ def render_report(report: ResearchReport) -> str:
         )
     for finding in findings:
         lines.append(f"- **{finding.kind}**: {finding.text} [{'; '.join(finding.source_ids)}]")
+    if report.risk and report.risk.changes:
+        changes = report.risk.changes
+        lines += [
+            "",
+            "## What changed since last year's 10-K",
+            f"Fiscal {changes.current.fiscal_year or '?'} (filed {changes.current.filed}) compared "
+            f"with fiscal {changes.previous.fiscal_year or '?'} (filed {changes.previous.filed}); "
+            "found by comparing wording in Python.",
+            "",
+        ]
+        for section in changes.sections:
+            lines.append(
+                f"- {section.name}: {len(section.new)} new, {len(section.removed)} removed, "
+                f"{len(section.reworded)} reworded, {section.unchanged} unchanged paragraphs"
+            )
+        for finding in report.risk.change_findings:
+            lines.append(f"- **{finding.kind}**: {finding.text} [{'; '.join(finding.source_ids)}]")
+        lines.extend(f"- {warning}" for warning in changes.warnings)
     if report.macro:
         lines += ["", "## Macro context"]
         for name, series in report.macro.items():

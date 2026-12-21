@@ -16,13 +16,14 @@ from finsight.workflows import research
 SPECIALISTS = ["filing-risk-analyst", "fundamental-analyst", "market-analyst"]
 
 
-async def live_run(tmp_path, monkeypatch, broken=()):
+async def live_run(tmp_path, monkeypatch, broken=(), question=None):
     """The whole live workflow, with made-up data and a scripted model."""
     demo = Settings(FINSIGHT_DATA_DIR=tmp_path, FINSIGHT_MODE="demo", _env_file=None).prepare()
     live = Settings(FINSIGHT_DATA_DIR=tmp_path, FINSIGHT_MODE="live", _env_file=None)
     model = FlakyModel(broken=broken, seen={})
     monkeypatch.setattr(research, "make_model", lambda settings: model)
-    request = ResearchRequest(ticker="MSFT").model_dump()
+    asked = {"question": question} if question else {}
+    request = ResearchRequest(ticker="MSFT", **asked).model_dump()
     events, run_id = [], str(uuid.uuid4())
     async with connect_finance(demo) as mcp:
         graph = research.build_research_graph(

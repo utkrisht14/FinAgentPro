@@ -68,6 +68,12 @@ def get_filing_evidence(ticker: str, form: str = "10-K") -> dict:
 
 
 @mcp.tool()
+def get_filing_changes(ticker: str) -> dict:
+    """Compare Risk Factors and MD&A of the latest two 10-Ks: new, removed and reworded text."""
+    return service().filing_changes(ticker).model_dump(mode="json")
+
+
+@mcp.tool()
 def get_company_filings(ticker: str) -> list[dict]:
     """List recent 10-K and 10-Q filings with SEC URLs."""
     if service().settings.mode == "demo":

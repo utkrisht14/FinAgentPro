@@ -9,6 +9,9 @@ def test_dashboard_offline_research_and_approval(tmp_path, monkeypatch):
     next(b for b in app.button if b.label == "Run research →").click().run()
     assert not app.exception
     assert len(app.metric) == 5
+    shown = [item.value for item in app.markdown]
+    assert "#### What changed since last year's 10-K" in shown
+    assert any("now relies on a small number of" in text for text in shown)
     next(b for b in app.button if b.label == "Add MSFT to watchlist…").click().run()
     assert not app.exception
     assert any(b.label == "Approve" for b in app.button)

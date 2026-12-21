@@ -32,6 +32,7 @@ This table tracks the local research workflow and its verification.
 | Live model research quality evaluation | Requires user's model/provider configuration | No bundled credentials |
 | Fiscal-year valuation / peer comparison | Implemented and tested | Guarded deterministic ratios, fiscal-calendar alignment, UI/CLI/chat workflows |
 | Diluted EPS | Implemented with per-share units | SEC normalization |
+| What changed since last year's 10-K | Implemented and tested | Python paragraph comparison of Risk Factors and MD&A, cited AI summary |
 | Historical point-in-time valuation / ROIC | Optional extension | Requires additional reliable inputs |
 | GCP | Deferred per spec | No cloud deployment |
 
