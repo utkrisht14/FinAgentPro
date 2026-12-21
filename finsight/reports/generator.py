@@ -1,6 +1,7 @@
 from finsight.models.schemas import ResearchReport, Scorecard
 from finsight.tools.calculations import FORMULAS
 from finsight.tools.capital import cash_rows, percent
+from finsight.tools.market_labels import describe
 
 
 def render_scorecard(card: Scorecard) -> list[str]:
@@ -100,10 +101,13 @@ def render_report(report: ResearchReport) -> str:
             **report.market.risk_metrics,
             **report.market.valuation_metrics,
         }.items():
-            lines.append(f"- {key}: {'Unavailable' if value is None else f'{value:.4f}'}")
+            name, shown, _ = describe(key, value)
+            lines.append(f"- {name}: {shown}")
         if report.market.valuation_period:
             lines.append(
-                f"Valuation denominator: fiscal year ended {report.market.valuation_period}; quote: {report.market.valuation_as_of}. Multiples are not TTM."
+                f"Valuation uses the price on {str(report.market.valuation_as_of)[:10]} and the company's "
+                f"figures for the fiscal year ended {report.market.valuation_period}, "
+                "not the last twelve months."
             )
         if not report.market.valuation_metrics:
             lines.append(

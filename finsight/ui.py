@@ -31,6 +31,7 @@ from finsight.style import (
 from finsight.thesis_ui import review_note, thesis_panel
 from finsight.tools.calculations import FORMULAS
 from finsight.tools.capital import cash_rows, percent
+from finsight.tools.market_labels import describe
 
 COLORS = ["#1b365d", "#5b7fa6", "#b08d57", "#6b8f71"]
 
@@ -76,6 +77,23 @@ def chart(frame, columns, title, percent=False):
         figure.update_xaxes(type="category")
     figure.update_yaxes(tickformat=".0%" if percent else ".3s", gridcolor="#e8e9e6")
     st.plotly_chart(figure, width="stretch")
+
+
+def market_table(metrics: dict) -> None:
+    rows = []
+    for key, value in metrics.items():
+        name, value, meaning = describe(key, value)
+        rows.append({"Measure": name, "Value": value, "What it means": meaning})
+    st.dataframe(
+        pd.DataFrame(rows),
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "Measure": st.column_config.TextColumn(width="medium"),
+            "Value": st.column_config.TextColumn(width="small"),
+            "What it means": st.column_config.TextColumn(width="large"),
+        },
+    )
 
 
 def queue_action(settings, action):
@@ -281,36 +299,21 @@ def main():
                     frame = pd.DataFrame([p.model_dump() for p in history.prices]).rename(
                         columns={"date": "Period"}
                     )
-                    chart(frame, ["close"], "Adjusted daily close · USD")
+                    chart(frame, ["close"], "Share price · adjusted daily close, USD")
                 except (OSError, ValueError):
                     st.warning(
                         "The original price artifact is unavailable. Saved metrics remain visible."
                     )
-            st.dataframe(
-                pd.DataFrame(
-                    [
-                        {"Metric": key, "Value": value}
-                        for key, value in {
-                            **report.market.return_metrics,
-                            **report.market.risk_metrics,
-                        }.items()
-                    ]
-                ),
-                hide_index=True,
-                width="stretch",
-            )
-            st.caption("Return, volatility and drawdown values are fractions (0.10 = 10%).")
-            st.subheader("Fiscal-year valuation")
-            st.dataframe(
-                pd.DataFrame(
-                    [{"Metric": k, "Value": v} for k, v in report.market.valuation_metrics.items()]
-                ),
-                hide_index=True,
-                width="stretch",
-            )
+            st.subheader("Returns and risk")
+            market_table({**report.market.return_metrics, **report.market.risk_metrics})
+            st.caption("Based on adjusted daily closing prices, so dividends are included.")
+            st.subheader("Valuation")
+            market_table(report.market.valuation_metrics)
             st.caption(
-                f"Annual denominator ended {report.market.valuation_period or 'unavailable'}; "
-                f"quote time {report.market.valuation_as_of or 'unavailable'}. These multiples are not TTM."
+                f"Price on {str(report.market.valuation_as_of or 'an unknown date')[:10]} divided by the "
+                f"company's figures for the fiscal year ended "
+                f"{report.market.valuation_period or 'on an unknown date'}. They use that full "
+                "fiscal year, not the last twelve months."
             )
             for warning in report.market.warnings:
                 st.caption(warning)
