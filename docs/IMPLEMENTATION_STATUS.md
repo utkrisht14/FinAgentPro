@@ -25,7 +25,7 @@ This table tracks the local research workflow and its verification.
 | Thesis tracker and decision journal | Implemented and tested | tools/thesis.py, models/thesis.py, thesis_ui.py |
 | Watchlist digest | Implemented and tested; run manually or daily | tools/digest.py, workflows/digest.py, digest_ui.py |
 | Email alerts and daily schedule (Windows) | Implemented; tested without sending real email | workflows/alerts.py, mailer.py, schedule.ps1 |
-| Streamlit dashboard and follow-up chat | Implemented; UI flow tested | ui.py, test_ui.py |
+| Streamlit dashboard and follow-up chat | Implemented; UI flow tested | ui.py, style.py, .streamlit/config.toml, test_ui.py; reports shown as research notes |
 | Markdown, JSON, CSV export | Implemented | reports/, ui.py |
 | Docker | Supplied, local daemon unavailable for verification | Dockerfile, compose.yaml |
 | Hosted GitHub repository | Source and setup instructions | [FinAgentPro on GitHub](https://github.com/utkrisht14/FinAgentPro) |
@@ -33,7 +33,7 @@ This table tracks the local research workflow and its verification.
 | Fiscal-year valuation / peer comparison | Implemented and tested | Guarded deterministic ratios, fiscal-calendar alignment, UI/CLI/chat workflows |
 | Diluted EPS | Implemented with per-share units | SEC normalization |
 | What changed since last year's 10-K | Implemented and tested | Python paragraph comparison of Risk Factors and MD&A, cited AI summary |
-| My companies page | Implemented and tested | Followed companies with status, ratings, conditions, changes and key figures, no AI |
+| My companies page | Implemented and tested | Home page with a card per followed company: status badge, ratings, conditions, changes and key figures, no AI |
 | ROIC and capital allocation | Implemented and tested | Python only: ROIC, return on new capital, uses of cash, stock-based pay, net buybacks, share change |
 | Historical point-in-time valuation | Optional extension | Requires additional reliable inputs |
 | GCP | Deferred per spec | No cloud deployment |

@@ -225,9 +225,9 @@ Limits: debt excludes leases and commercial paper, and current debt that is not 
 
 ## My companies
 
-The first tab lists every company you follow (your watchlist plus any company with a thesis not marked passed) on one page, without running research and without AI. Each row shows your status, the scorecard ratings and red flags from the last check, how many thesis conditions hold, changes in the last 30 days, the latest SEC filing, the review date and the last saved report. Companies with important changes, broken conditions or a due review come first.
+The home page shows every company you follow (your watchlist plus any company with a thesis not marked passed) as a card, without running research and without AI. Each card has a status badge (Important change, Condition broken, Review due, Not checked yet, Updated or On track), one line on what happened, and ROIC, operating margin and scorecard ratings from the last saved report. Companies that need attention come first. **All companies as a table** shows the full list: status, ratings and red flags, thesis conditions held, changes in the last 30 days, the latest SEC filing, the review date and the last saved report.
 
-Pick a company to see your thesis and its conditions, recent changes and key figures from its newest saved report (revenue growth, margins, ROIC, share change, price / earnings). Buttons open that report, run the same research again or remove the company from the watchlist. **Check now** runs the same check as the Digest tab, and **Add to watchlist** uses the usual approval step. Everything comes from data on your computer.
+Pick a company to see your thesis and its conditions, recent changes and key figures from its newest saved report (revenue growth, margins, ROIC, share change, price / earnings). Buttons open that report, run the same research again or remove the company from the watchlist. **Check now** runs the same check as the Digest tab, and **Add a company** uses the usual approval step. Everything comes from data on your computer.
 
 ## Finding a company
 
@@ -290,11 +290,13 @@ The check runs while you are signed in to Windows. If the computer was off or as
 
 ## Dashboard
 
-The workspace includes My companies, Overview, Scorecard, My thesis, Digest, Financials, Valuation, Filing risks, Chat, Activity, Sources, Library and Comparison. My companies is the home page: one card per company, with what needs attention first. A report reads like a research note: summary, findings with numbered sources, and key figures beside it. Reports export as Markdown or JSON; the financial table also exports CSV. Screenshots are in `docs/screenshots/`.
+The workspace includes My companies, Overview, Scorecard, My thesis, Digest, Financials, Valuation, Filing risks, Chat, Activity, Sources, Library and Comparison. My companies is the home page: one card per company, with what needs attention first. A report reads like a research note: a headline, the summary, what changed since last year's 10-K, findings and main risks with numbered sources, and key figures, scorecard and export buttons beside it. Reports export as Markdown or JSON; the financial table also exports CSV. Screenshots are in `docs/screenshots/`.
 
 ![My companies, the home page (demo data)](docs/screenshots/my-companies.png)
 
 ![A report laid out as a research note (demo data)](docs/screenshots/research-note.png)
+
+The look is set in two places: colours, fonts and corner radius in `.streamlit/config.toml`, and the research-note layout (masthead, headings, figure tables, numbered sources) in `finsight/style.py`. Text from filings and reports is escaped before it is shown.
 
 Example prompts:
 
