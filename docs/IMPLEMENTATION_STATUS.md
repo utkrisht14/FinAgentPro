@@ -33,6 +33,7 @@ This table tracks the local research workflow and its verification.
 | Fiscal-year valuation / peer comparison | Implemented and tested | Guarded deterministic ratios, fiscal-calendar alignment, UI/CLI/chat workflows |
 | Diluted EPS | Implemented with per-share units | SEC normalization |
 | What changed since last year's 10-K | Implemented and tested | Python paragraph comparison of Risk Factors and MD&A, cited AI summary |
+| My companies page | Implemented and tested | Followed companies with status, ratings, conditions, changes and key figures, no AI |
 | ROIC and capital allocation | Implemented and tested | Python only: ROIC, return on new capital, uses of cash, stock-based pay, net buybacks, share change |
 | Historical point-in-time valuation | Optional extension | Requires additional reliable inputs |
 | GCP | Deferred per spec | No cloud deployment |
