@@ -7,6 +7,7 @@ import streamlit as st
 
 from finsight.activity import activity_rows, duration, progress_line
 from finsight.agents.chat import answer, persistence_intent
+from finsight.companies_ui import companies_panel
 from finsight.company_search import company_search
 from finsight.comparison_ui import comparison_panel, comparison_target, create_comparison
 from finsight.config import Settings
@@ -137,6 +138,10 @@ def main():
             height=100,
         )
         run = st.button("Run research →", type="primary", width="stretch", disabled=not focus)
+        # "Research again" on My companies: same settings, that company.
+        again = st.session_state.pop("research_ticker", None)
+        if again and focus:
+            ticker, run = again, True
         st.caption("Annual USD financials · Adjusted daily prices")
         st.divider()
         st.markdown("**Your watchlist**")
@@ -236,8 +241,9 @@ def main():
             "<p>Start with a ticker and choose what to investigate. Follow the evidence from source filings to calculated metrics, then explore the findings.</p></div>",
             unsafe_allow_html=True,
         )
-    tabs = st.tabs(
+    companies_tab, *tabs = st.tabs(
         [
+            "My companies",
             "Overview",
             "Scorecard",
             "My thesis",
@@ -252,6 +258,8 @@ def main():
             "Comparison",
         ]
     )
+    with companies_tab:
+        companies_panel(settings, memory, queue_action)
     with tabs[0]:
         if report:
             st.subheader("Research brief")

@@ -223,6 +223,12 @@ The Financials tab shows how well a company earns on the money invested in it an
 
 Limits: debt excludes leases and commercial paper, and current debt that is not reported counts as none. Years of buybacks shrink equity, which can make ROIC look very high (Apple, for example). Many companies, such as Alphabet and Coca-Cola, file acquisitions under their own tags, so acquisitions then show as not reported rather than zero. Banks, insurers and similar companies get no ROIC or cash shares. The fundamentals specialist receives these numbers with its evidence, and the Markdown export includes them.
 
+## My companies
+
+The first tab lists every company you follow (your watchlist plus any company with a thesis not marked passed) on one page, without running research and without AI. Each row shows your status, the scorecard ratings and red flags from the last check, how many thesis conditions hold, changes in the last 30 days, the latest SEC filing, the review date and the last saved report. Companies with important changes, broken conditions or a due review come first.
+
+Pick a company to see your thesis and its conditions, recent changes and key figures from its newest saved report (revenue growth, margins, ROIC, share change, price / earnings). Buttons open that report, run the same research again or remove the company from the watchlist. **Check now** runs the same check as the Digest tab, and **Add to watchlist** uses the usual approval step. Everything comes from data on your computer.
+
 ## Finding a company
 
 Type a company name or ticker in the **Company** or **Compare with** box and pick a suggestion. Names come from the SEC's official list and are refreshed daily in live mode. Demo mode stays offline and offers only the eight companies it has sample data for. In live mode you can always type a ticker yourself. The list includes some foreign companies that file with the SEC and does not mark them.
@@ -284,7 +290,7 @@ The check runs while you are signed in to Windows. If the computer was off or as
 
 ## Dashboard
 
-The workspace includes Overview, Scorecard, My Thesis, Digest, Financials, Market & Valuation, Filing Risks, Research Chat, Agent Activity, Sources, Library and Comparison. Reports export as Markdown or JSON; the financial table also exports CSV. A screenshot is in `docs/screenshots/`.
+The workspace includes My companies, Overview, Scorecard, My Thesis, Digest, Financials, Market & Valuation, Filing Risks, Research Chat, Agent Activity, Sources, Library and Comparison. Reports export as Markdown or JSON; the financial table also exports CSV. A screenshot is in `docs/screenshots/`.
 
 ![FinSight overview in live mode](docs/screenshots/overview.png)
 
