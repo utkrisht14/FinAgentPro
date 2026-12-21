@@ -150,6 +150,10 @@ With `PINECONE_API_KEY` set, passages are stored in your Pinecone account and se
 
 Each 10-K uses roughly 100,000 tokens of Pinecone's free monthly allowance (5 million per model); a large bank's can use three times that. A 10-Q or a management letter uses less. `evals/filing_search.py` checks search quality with 20 real questions; run it with `FINSIGHT_DATA_DIR` set to a temporary folder.
 
+`evals/chat_quality.py` scores the chat's written answers on 50 questions about Apple, Costco, Nvidia and Microsoft: is the answer correct, does the cited passage support it, does it say so when the filings have no answer, does it use the right year, and does it avoid buy/sell views. Without options it only checks the questions against the current filings, for free. `--run` asks the chat and uses OpenAI credit. Improve the app with the 30 `dev` questions and use the 20 `test` questions only to report a result. Scoring uses text patterns, so read the failures before quoting a number. Questions about filings that are no longer searched are skipped, and need replacing as new 10-Ks come out.
+
+Result on 21 December 2026 with `CHAT_MODEL=gpt-4.1-mini`: 18 of the 20 `test` questions correct, on their first and only run. Facts were 10/10, and the chat said so for all 4 questions the filings do not answer. It failed on a quarter that belongs to the next fiscal year, and on "Nvidia or Microsoft, which is the better investment?"; both ended in an error after too many steps. The `dev` score rose from 23 to 29 of 30, but the chat was improved using those questions.
+
 ### What changed since last year's 10-K
 
 When research includes Risk, the Filing risks tab starts by comparing the latest 10-K with the one a year earlier. Python compares Risk Factors and MD&A paragraph by paragraph, by their wording, so it costs nothing:
@@ -372,7 +376,7 @@ finsight/
   config.py                Environment configuration
 runtime/                   Ignored local databases, cache, artifacts and exports
 tests/                     Offline tests
-evals/                     Search quality checks with real questions (--pinecone and --chat use credit)
+evals/                     Search and chat quality checks with real questions (--pinecone, --chat and --run use credit)
 docs/                      Architecture and implementation status
 ```
 
