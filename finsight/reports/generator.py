@@ -1,7 +1,7 @@
 from finsight.models.schemas import ResearchReport, Scorecard
 from finsight.tools.calculations import FORMULAS
 from finsight.tools.capital import cash_rows, percent
-from finsight.tools.market_labels import describe
+from finsight.tools.labels import describe
 
 
 def render_scorecard(card: Scorecard) -> list[str]:

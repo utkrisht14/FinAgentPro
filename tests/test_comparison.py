@@ -5,7 +5,7 @@ from finsight.config import Settings
 from finsight.data.service import FinanceService
 from finsight.models.schemas import ResearchReport, ResearchRequest
 from finsight.tools.calculations import fundamental_metrics
-from finsight.workflows.comparison import compare_reports
+from finsight.workflows.comparison import ComparisonReport, compare_reports, render_comparison
 
 
 def make_report(tmp_path, ticker):
@@ -47,3 +47,34 @@ def test_contextual_comparison_requests():
         == "GOOGL"
     )
     assert comparison_target("Why are margins higher?", "MSFT") is None
+
+
+def test_comparison_keeps_yearly_history_and_plain_names(tmp_path):
+    result = compare_reports(make_report(tmp_path, "MSFT"), make_report(tmp_path, "GOOGL"))
+    revenue = result.history["MSFT"]["revenue"]
+    assert len(revenue) == 5 and all(value for value in revenue.values())
+    assert set(result.history["GOOGL"]) == {"revenue", "operating_margin", "fcf_margin", "roic"}
+    text = render_comparison(result)
+    assert "| Operating margin |" in text and "operating_margin" not in text
+    assert "billion" in text
+    # Comparisons saved before the history was added still load.
+    old = result.model_dump(mode="json")
+    del old["history"]
+    assert ComparisonReport.model_validate(old).history == {}
+
+
+def test_dashboard_comparison_shows_plain_names_and_charts(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("FINSIGHT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("FINSIGHT_MODE", "demo")
+    result = compare_reports(make_report(tmp_path, "MSFT"), make_report(tmp_path, "GOOGL"))
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["report"] = make_report(tmp_path, "MSFT").model_dump(mode="json")
+    app.session_state["comparison"] = result.model_dump(mode="json")
+    app.run()
+    assert not app.exception
+    table = next(f.value for f in app.dataframe if "What it means" in f.value.columns)
+    assert "Revenue growth" in list(table["Measure"])
+    assert all("_" not in name for name in table["Measure"])
+    assert any("How they compare over the years" in m.value for m in app.markdown)

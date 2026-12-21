@@ -31,7 +31,7 @@ from finsight.style import (
 from finsight.thesis_ui import review_note, thesis_panel
 from finsight.tools.calculations import FORMULAS
 from finsight.tools.capital import cash_rows, percent
-from finsight.tools.market_labels import describe
+from finsight.tools.labels import describe
 
 COLORS = ["#1b365d", "#5b7fa6", "#b08d57", "#6b8f71"]
 
