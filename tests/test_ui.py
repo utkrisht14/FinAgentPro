@@ -8,7 +8,9 @@ def test_dashboard_offline_research_and_approval(tmp_path, monkeypatch):
     assert not app.exception
     next(b for b in app.button if b.label == "Run research →").click().run()
     assert not app.exception
-    assert len(app.metric) == 5
+    # Five on the overview and four for ROIC and capital allocation in Financials.
+    assert len(app.metric) == 9
+    assert "ROIC, latest year" in [m.label for m in app.metric]
     shown = [item.value for item in app.markdown]
     assert "#### What changed since last year's 10-K" in shown
     assert any("now relies on a small number of" in text for text in shown)

@@ -12,7 +12,13 @@ from finsight.models.schemas import (
 )
 
 # Figures that are estimates whenever operating income is.
-OPERATING_INCOME_METRICS = ["operating_income", "operating_margin", "interest_coverage"]
+OPERATING_INCOME_METRICS = [
+    "operating_income",
+    "operating_margin",
+    "interest_coverage",
+    "nopat",
+    "roic",
+]
 
 
 def ratio(numerator: float | None, denominator: float | None) -> float | None:
@@ -40,6 +46,10 @@ def free_cash_flow(ocf: float | None, capex: float | None) -> float | None:
 
 
 def fundamental_metrics(data: FinancialDataset) -> FundamentalAnalysis:
+    # Imported here: the scorecard module imports this one.
+    from finsight.tools.capital import add_yearly, capital_allocation
+    from finsight.tools.scorecard import is_supported
+
     metrics, sources = {}, {}
     previous = None
     for period in data.periods:
@@ -78,6 +88,9 @@ def fundamental_metrics(data: FinancialDataset) -> FundamentalAnalysis:
         metrics[period.end.isoformat()] = m
         previous = v.get("revenue")
         sources.update({s.id: s for s in period.sources.values()})
+    ends = [period.end for period in data.periods]
+    supported = is_supported(data.company)
+    add_yearly(metrics, ends, supported)
     annual_cagr = None
     if len(data.periods) > 1:
         first, last = data.periods[0], data.periods[-1]
@@ -93,6 +106,7 @@ def fundamental_metrics(data: FinancialDataset) -> FundamentalAnalysis:
         revenue_cagr=annual_cagr,
         sources=list(sources.values()),
         warnings=data.warnings,
+        capital=capital_allocation(metrics, ends, supported),
         estimated_metrics=(
             OPERATING_INCOME_METRICS
             if any("operating_income" in p.estimated for p in data.periods)

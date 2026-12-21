@@ -212,6 +212,17 @@ Research checkpoints persist after each completed node. Library → Resume a che
 
 Primary technical references: [SEC data APIs](https://www.sec.gov/search-filings/edgar-application-programming-interfaces), [Deep Agents](https://docs.langchain.com/oss/python/deepagents/overview), [backends](https://docs.langchain.com/oss/python/deepagents/backends), [LangChain MCP](https://docs.langchain.com/oss/python/langchain/mcp), [yfinance](https://ranaroussi.github.io/yfinance/), [FRED API](https://fred.stlouisfed.org/docs/api/fred/).
 
+## Return on capital and capital allocation
+
+The Financials tab shows how well a company earns on the money invested in it and where its cash went. Everything is calculated in Python from SEC figures, with no AI:
+
+- **ROIC** = operating income after tax / average (equity + debt − cash). The tax rate is the company's own (income tax / pre-tax income). If that rate is missing or outside 0–50%, 21% is used and the note names the year. The first year is empty because the average needs the year before.
+- **Return on new capital:** the extra after-tax operating profit over the last three years / the extra invested capital. It shows whether new investment earns as much as the old. It is left out when invested capital did not grow.
+- **Where the cash went:** five-year totals of capex, acquisitions, dividends and buybacks, each as a share of operating cash flow, plus how many years each was reported.
+- **Stock-based pay and dilution:** stock-based pay as a share of revenue and of free cash flow, **net buybacks** (buybacks − stock-based pay, showing whether buybacks only offset new employee shares), and the change in diluted share count.
+
+Limits: debt excludes leases and commercial paper, and current debt that is not reported counts as none. Years of buybacks shrink equity, which can make ROIC look very high (Apple, for example). Many companies, such as Alphabet and Coca-Cola, file acquisitions under their own tags, so acquisitions then show as not reported rather than zero. Banks, insurers and similar companies get no ROIC or cash shares. The fundamentals specialist receives these numbers with its evidence, and the Markdown export includes them.
+
 ## Finding a company
 
 Type a company name or ticker in the **Company** or **Compare with** box and pick a suggestion. Names come from the SEC's official list and are refreshed daily in live mode. Demo mode stays offline and offers only the eight companies it has sample data for. In live mode you can always type a ticker yourself. The list includes some foreign companies that file with the SEC and does not mark them.
@@ -359,7 +370,7 @@ docs/                      Architecture and implementation status
 
 The required local workflow is implemented. The following are limitations or explicitly later/optional work:
 
-- Historical point-in-time valuation, ROIC, comprehensive bank-specific ratios and custom XBRL tags need additional mappings. Current fiscal-year multiples and diluted EPS are implemented. Unavailable values are disclosed, never invented.
+- Historical point-in-time valuation, comprehensive bank-specific ratios and custom XBRL tags need additional mappings. Current fiscal-year multiples and diluted EPS are implemented. Unavailable values are disclosed, never invented.
 - Filing parsing is heuristic, not a comprehensive SEC document parser. Filings without usable headings, such as JPMorgan's, are searched as one "Full filing". Some annual-report PDFs can't be read; the chat says so. A cited finding can still be a mistaken LLM interpretation; citation-ID validation alone does not prove entailment.
 - Dynamic subagents and PDF exports are optional later extensions. Peer comparison and explicit comparison requests from chat are implemented.
 - Cache freshness is based on TTL; historical restatement and market-provider adjustment policies can change values. Sparse/missing trading days can affect volatility.

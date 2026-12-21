@@ -291,6 +291,55 @@ class Finding(Model):
     source_ids: list[str] = Field(min_length=1)
 
 
+class CashUse(Model):
+    """One use of cash over the analysed years.
+
+    Args:
+        name: What the cash was used for, such as Buybacks.
+        total: Sum over the years it was reported, in USD; None if never reported.
+        share_of_operating_cash: total divided by operating cash flow over all years.
+        years_reported: Number of years with a reported figure.
+    """
+
+    name: str
+    total: float | None = None
+    share_of_operating_cash: float | None = None
+    years_reported: int = 0
+
+
+class CapitalAllocation(Model):
+    """Return on invested capital and where the cash went, calculated from SEC figures.
+
+    Args:
+        years: Fiscal year ends covered, oldest first.
+        latest_roic: Return on invested capital in the latest year, as a fraction.
+        average_roic: Average of the yearly ROIC figures that could be calculated.
+        new_capital_return: Extra after-tax operating profit divided by extra invested capital
+            over the last three years; None when it is not meaningful.
+        new_capital_years: The two year ends that comparison uses, such as "2023-12-31 to 2026-12-31".
+        operating_cash_flow: Operating cash flow over all years, in USD.
+        uses: Capex, acquisitions, dividends and buybacks.
+        stock_compensation: Stock-based pay over all years, in USD.
+        net_buybacks: Buybacks minus stock-based pay over all years, in USD.
+        share_change: Change in diluted share count between the years in share_change_years.
+        share_change_years: First and last year with a share count, such as "2022-12-31 to 2025-12-31".
+        notes: Assumptions and gaps, in plain words.
+    """
+
+    years: list[str]
+    latest_roic: float | None = None
+    average_roic: float | None = None
+    new_capital_return: float | None = None
+    new_capital_years: str | None = None
+    operating_cash_flow: float | None = None
+    uses: list[CashUse] = Field(default_factory=list)
+    stock_compensation: float | None = None
+    net_buybacks: float | None = None
+    share_change: float | None = None
+    share_change_years: str | None = None
+    notes: list[str] = Field(default_factory=list)
+
+
 class FundamentalAnalysis(Model):
     """Collect deterministic financial metrics and cited fundamental findings.
 
@@ -304,6 +353,7 @@ class FundamentalAnalysis(Model):
         sources: Supporting source records.
         warnings: Calculation and data limitations; defaults to an empty list.
         estimated_metrics: Metrics based on an estimate in every period; defaults to empty.
+        capital: ROIC and capital allocation; None for older saved reports.
     """
 
     ticker: str
@@ -315,6 +365,7 @@ class FundamentalAnalysis(Model):
     sources: list[Source]
     warnings: list[str] = Field(default_factory=list)
     estimated_metrics: list[str] = Field(default_factory=list)
+    capital: CapitalAllocation | None = None
 
 
 class MarketAnalysis(Model):

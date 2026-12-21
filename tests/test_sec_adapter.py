@@ -189,7 +189,9 @@ def test_cash_flow_fallback_recent_period_limit_and_warning_order():
     assert result.warnings[3].startswith("2023-12-31: unavailable fields:")
     assert result.warnings[4].startswith("Annual series contains gaps")
     assert result.warnings[5].startswith("Debt uses")
-    assert len(result.warnings) == 6
+    assert result.warnings[6].startswith("Acquisition spending is not reported")
+    assert "acquisitions" not in result.warnings[2]
+    assert len(result.warnings) == 7
 
 
 def test_amended_annual_filings_are_accepted_with_insufficient_history_warning():

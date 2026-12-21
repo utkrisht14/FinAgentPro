@@ -45,7 +45,20 @@ TAGS = {
     "financing_cash_flow": ["NetCashProvidedByUsedInFinancingActivities"],
     "dividends": ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"],
     "share_repurchases": ["PaymentsForRepurchaseOfCommonStock"],
+    "pretax_income": [
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+        "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+    ],
+    "income_tax": ["IncomeTaxExpenseBenefit"],
+    "stock_compensation": ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"],
+    "acquisitions": [
+        "PaymentsToAcquireBusinessesNetOfCashAcquired",
+        "PaymentsToAcquireBusinessesGross",
+        "PaymentsToAcquireBusinessesAndInterestInAffiliates",
+    ],
 }
+# Many companies file acquisitions under their own tags, so a gap is common and reported once.
+OFTEN_MISSING = {"acquisitions"}
 INSTANT = {
     "cash",
     "current_assets",
@@ -378,7 +391,11 @@ def _collect_warnings(
             "Bank accounting requires industry-specific interpretation; conventional FCF and industrial-company margins may not be meaningful."
         )
     for period in periods:
-        missing = [field for field, value in period.values.items() if value is None]
+        missing = [
+            field
+            for field, value in period.values.items()
+            if value is None and field not in OFTEN_MISSING
+        ]
         if missing:
             warnings.append(f"{period.end}: unavailable fields: {', '.join(missing)}")
     if any(
@@ -390,6 +407,13 @@ def _collect_warnings(
     warnings.append(
         "Debt uses current and noncurrent long-term borrowings; commercial paper and leases may be excluded."
     )
+    gaps = [str(p.end) for p in periods if p.values.get("acquisitions") is None]
+    if gaps:
+        warnings.append(
+            "Acquisition spending is not reported under the standard SEC tags for "
+            + ("any year" if len(gaps) == len(periods) else ", ".join(gaps))
+            + "; the company may file it under its own tag, so it is shown as not reported."
+        )
     if len(periods) < years:
         warnings.append(
             f"Only {len(periods)} comparable annual periods available; requested {years}."

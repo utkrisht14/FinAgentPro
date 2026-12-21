@@ -75,6 +75,10 @@ def financials(ticker: str, years: int) -> FinancialDataset:
             "financing_cash_flow": -20e9,
             "dividends": 10e9,
             "share_repurchases": 15e9,
+            "pretax_income": revenue * 0.33,
+            "income_tax": revenue * 0.06,
+            "stock_compensation": revenue * 0.04,
+            "acquisitions": 3e9 if year % 2 else 0.0,
         }
         sources = {
             k: Source(

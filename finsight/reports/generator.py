@@ -1,5 +1,6 @@
 from finsight.models.schemas import ResearchReport, Scorecard
 from finsight.tools.calculations import FORMULAS
+from finsight.tools.capital import cash_rows, percent
 
 
 def render_scorecard(card: Scorecard) -> list[str]:
@@ -73,6 +74,25 @@ def render_report(report: ResearchReport) -> str:
             f"\nRevenue CAGR (observed period): {fmt(f.revenue_cagr)}",
             "Every financial input retains its SEC tag, unit, period and filing in Sources / exported JSON.",
         ]
+        if f.capital:
+            c = f.capital
+            lines += [
+                "",
+                "## Return on capital and capital allocation",
+                "",
+                f"- ROIC, latest year: {percent(c.latest_roic)}; average: {percent(c.average_roic)}",
+                f"- Return on new capital ({c.new_capital_years or 'not available'}): "
+                f"{percent(c.new_capital_return)}",
+                f"- Change in diluted shares ({c.share_change_years or 'not available'}): "
+                f"{percent(c.share_change)}",
+                "",
+                f"Where the cash went, {c.years[0]} to {c.years[-1]}:" if c.years else "",
+                "",
+                "| Use | Total | Share of operating cash flow | Years reported |",
+                "|---|---:|---:|---:|",
+            ]
+            lines += ["| " + " | ".join(row.values()) + " |" for row in cash_rows(c)]
+            lines += [""] + [f"- {note}" for note in c.notes]
     if report.market:
         lines += ["", "## Market performance and valuation"]
         for key, value in {
