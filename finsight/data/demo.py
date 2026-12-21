@@ -8,9 +8,13 @@ from finsight.models.schemas import (
     AnnualPeriod,
     Company,
     Filing,
+    FilingChanges,
+    FilingRef,
     FinancialDataset,
     Price,
     PriceHistory,
+    Rewording,
+    SectionChanges,
     Source,
 )
 
@@ -137,3 +141,37 @@ def filing(ticker: str, form: str = "10-K") -> tuple[Filing, str]:
         demo=True,
         warnings=["Synthetic filing text; not an SEC document."],
     ), "\n\n".join(sections.values())
+
+
+def filing_changes(ticker: str) -> FilingChanges:
+    """A made-up comparison, so the demo shows what a live one looks like."""
+    url = "demo://synthetic/filing"
+    return FilingChanges(
+        ticker=ticker,
+        current=FilingRef(form="10-K", filed=date(2026, 2, 1), accession="DEMO", url=url),
+        previous=FilingRef(form="10-K", filed=date(2025, 2, 1), accession="DEMO-PRIOR", url=url),
+        sections=[
+            SectionChanges(
+                name="Risk Factors",
+                new=[
+                    "SYNTHETIC EXCERPT: The example company now relies on a small number of "
+                    "suppliers for the chips used in its data centers."
+                ],
+                removed=[
+                    "SYNTHETIC EXCERPT: A pending merger could distract management and may not "
+                    "be completed on the expected terms."
+                ],
+                reworded=[
+                    Rewording(
+                        before="SYNTHETIC EXCERPT: The example company faces competition and "
+                        "cybersecurity threats.",
+                        after="SYNTHETIC EXCERPT: The example company faces competition, "
+                        "cybersecurity threats, regulatory scrutiny and uncertainty about "
+                        "recovering infrastructure investments.",
+                    )
+                ],
+                unchanged=4,
+            )
+        ],
+        warnings=["Synthetic comparison; not from SEC filings."],
+    )

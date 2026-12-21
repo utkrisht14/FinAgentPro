@@ -8,11 +8,12 @@ from finsight.data import demo
 from finsight.data.artifacts import artifact_folder
 from finsight.data.cache import JsonCache
 from finsight.data.fred_client import FredClient
-from finsight.data.http import CachedHttp
+from finsight.data.http import CachedHttp, DataUnavailable
 from finsight.data.market_client import YahooMarketProvider
 from finsight.data.normalization import normalize_facts
 from finsight.data.sec_client import SecClient
-from finsight.models.schemas import Company
+from finsight.models.schemas import Company, FilingChanges
+from finsight.tools.filing_changes import compare
 
 
 class FinanceService:
@@ -72,6 +73,17 @@ class FinanceService:
         )
         filing.artifact = self.offload(ticker, text, ".txt")
         return filing
+
+    def filing_changes(self, ticker) -> FilingChanges:
+        """What changed in Risk Factors and MD&A between the latest two 10-Ks."""
+        if self.settings.mode == "demo":
+            return demo.filing_changes(Company.valid_ticker(ticker))
+        company = self.company(ticker)
+        rows = self.sec.reports(company, "10-K", 2)
+        if len(rows) < 2:
+            raise DataUnavailable("Only one 10-K is available, so there is nothing to compare.")
+        current, previous = (self.sec.read(company, row)[0] for row in rows)
+        return compare(current, previous)
 
     def macro(self, name):
         if self.settings.mode == "demo":

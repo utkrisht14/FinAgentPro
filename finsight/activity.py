@@ -5,6 +5,7 @@ LABELS = {
     "get_fundamentals": "Searching for financial figures",
     "get_market_analysis": "Checking share price and valuation",
     "get_filing_evidence": "Reading the latest SEC filing",
+    "get_filing_changes": "Comparing with last year's 10-K",
     "delegation": "Giving the AI specialists their tasks",
     "fundamental-analyst": "Analysing the financials",
     "market-analyst": "Analysing market performance",

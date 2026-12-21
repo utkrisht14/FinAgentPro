@@ -344,6 +344,72 @@ class MarketAnalysis(Model):
     warnings: list[str] = Field(default_factory=list)
 
 
+class FilingRef(Model):
+    """Which filing a comparison side comes from.
+
+    Args:
+        form: SEC form, such as 10-K.
+        filed: Filing date.
+        accession: SEC accession identifier.
+        url: Source filing URL.
+        fiscal_year: Fiscal year the company gives the filing; None if unknown.
+    """
+
+    form: str
+    filed: date
+    accession: str
+    url: str
+    fiscal_year: int | None = None
+
+
+class Rewording(Model):
+    """A paragraph that was substantially rewritten.
+
+    Args:
+        before: The closest paragraph in the previous filing.
+        after: The paragraph in the current filing.
+    """
+
+    before: str
+    after: str
+
+
+class SectionChanges(Model):
+    """Differences in one section between two filings, found by comparing wording in Python.
+
+    Args:
+        name: Section name, such as Risk Factors.
+        new: Paragraphs with no counterpart in the previous filing.
+        removed: Previous paragraphs with no counterpart in the current filing.
+        reworded: Paragraphs whose wording changed substantially.
+        unchanged: Number of current paragraphs that are the same or nearly the same.
+    """
+
+    name: str
+    new: list[str] = Field(default_factory=list)
+    removed: list[str] = Field(default_factory=list)
+    reworded: list[Rewording] = Field(default_factory=list)
+    unchanged: int = 0
+
+
+class FilingChanges(Model):
+    """What changed between the latest filing and the one a year earlier.
+
+    Args:
+        ticker: Company stock symbol.
+        current: The latest filing.
+        previous: The filing it is compared with.
+        sections: Changes per compared section.
+        warnings: Sections that could not be compared, and why.
+    """
+
+    ticker: str
+    current: FilingRef
+    previous: FilingRef
+    sections: list[SectionChanges] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
 class RiskAnalysis(Model):
     """Organize cited risks and management commentary from a filing.
 
@@ -359,6 +425,8 @@ class RiskAnalysis(Model):
         source_sections: Names of filing sections used in the analysis.
         sources: Supporting source records.
         warnings: Coverage and interpretation limitations; defaults to empty.
+        changes: What changed since the previous year's 10-K; None if not compared.
+        change_findings: Cited AI summary of the most important changes; defaults to empty.
     """
 
     ticker: str
@@ -371,6 +439,8 @@ class RiskAnalysis(Model):
     source_sections: list[str]
     sources: list[Source]
     warnings: list[str] = Field(default_factory=list)
+    changes: FilingChanges | None = None
+    change_findings: list[Finding] = Field(default_factory=list)
 
 
 class Narrative(Model):

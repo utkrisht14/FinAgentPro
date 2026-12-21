@@ -14,6 +14,7 @@ from finsight.data.artifacts import artifact_folder
 from finsight.models.schemas import (
     Company,
     Filing,
+    FilingChanges,
     Finding,
     FundamentalAnalysis,
     MarketAnalysis,
@@ -36,6 +37,7 @@ class ResearchState(TypedDict, total=False):
     fundamental: dict | None
     market: dict | None
     filing: dict | None
+    changes: dict | None  # What changed since the previous 10-K.
     macro: dict
     artifacts: dict
     activity: list[dict]
@@ -136,6 +138,27 @@ def build_research_graph(
 
         return collect
 
+    async def changes(state):
+        request = ResearchRequest.model_validate(state["request"])
+        if "risk" not in request.focus or "10-q" in request.question.lower():
+            return {"changes": None}
+        started = time.monotonic()
+        if on_event:
+            on_event({"agent": "get_filing_changes", "status": "running", "detail": ""})
+        try:
+            found = await mcp.call("get_filing_changes", ticker=request.ticker)
+            found = FilingChanges.model_validate(found).model_dump(mode="json")
+            status, detail = "complete", "MCP evidence validated"
+        except Exception as exc:  # The rest of the research does not depend on it.
+            found = {"problem": f"Comparison with last year's 10-K unavailable: {str(exc)[:300]}"}
+            status, detail = "failed", str(exc)[:300]
+        return {
+            "changes": found,
+            "activity": event(
+                state, "get_filing_changes", status, detail, time.monotonic() - started
+            ),
+        }
+
     async def macro(state):
         if "macro" not in state["request"]["focus"]:
             return {"macro": {}}
@@ -162,6 +185,8 @@ def build_research_graph(
             if analysis:
                 sources.update({s.id: s for s in analysis.sources})
         filing = Filing.model_validate(state["filing"]) if state.get("filing") else None
+        found = state.get("changes") or {}
+        compared = FilingChanges.model_validate(found) if "ticker" in found else None
         if filing:
             filing_sources = [
                 Source(
@@ -182,6 +207,24 @@ def build_research_graph(
                 sources=filing_sources,
                 warnings=filing.warnings,
             )
+            if compared:
+                risk.changes = compared
+                risk.warnings += compared.warnings
+                for side, label in ((compared.current, "latest"), (compared.previous, "previous")):
+                    for section in compared.sections:
+                        source = Source(
+                            id=f"filing:{filing.ticker}:{side.accession}:{section.name}",
+                            url=side.url,
+                            label=f"{section.name} · {label} 10-K, fiscal {side.fiscal_year}",
+                            filing_date=side.filed,
+                            form=side.form,
+                            accession=side.accession,
+                        )
+                        sources.setdefault(source.id, source)
+                        if side is compared.previous:
+                            risk.sources.append(source)
+            elif "problem" in found:
+                risk.warnings.append(found["problem"])
         for name, series in state.get("macro", {}).items():
             if series.get("source"):
                 source = Source(
@@ -226,7 +269,7 @@ def build_research_graph(
                     store,
                     artifact_folder(settings.mode, request.ticker),
                     agent_checkpointer,
-                    evidence_briefs(fundamental, market, filing),
+                    evidence_briefs(fundamental, market, filing, compared),
                     progress,
                 )
                 evidence = {
@@ -262,6 +305,7 @@ def build_research_graph(
                     market.observations = narrative.market_findings
                 if risk:
                     risk.major_risks = narrative.risk_findings
+                    risk.change_findings = narrative.changes_since_last_year
                     risk.management_commentary = narrative.management_commentary
                     risk.liquidity_observations = narrative.liquidity_observations
                     risk.legal_or_regulatory_points = narrative.legal_or_regulatory_points
@@ -312,6 +356,7 @@ def build_research_graph(
         ("fundamentals", collector("fundamentals", "get_fundamentals", "fundamental")),
         ("market", collector("market", "get_market_analysis", "market")),
         ("filing", collector("risk", "get_filing_evidence", "filing")),
+        ("changes", changes),
         ("macro", macro),
         ("synthesize", synthesize),
     ]

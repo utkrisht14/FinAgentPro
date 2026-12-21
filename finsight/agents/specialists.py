@@ -26,6 +26,7 @@ class ResearchNarrative(Model):
     fundamental_findings: list[Finding] = Field(default_factory=list)
     market_findings: list[Finding] = Field(default_factory=list)
     risk_findings: list[Finding] = Field(default_factory=list)
+    changes_since_last_year: list[Finding] = Field(default_factory=list)
     management_commentary: list[Finding] = Field(default_factory=list)
     liquidity_observations: list[Finding] = Field(default_factory=list)
     legal_or_regulatory_points: list[Finding] = Field(default_factory=list)

@@ -128,7 +128,7 @@ A small deterministic outer workflow retrieves and validates evidence before int
 - **Filing / Risk Analyst:** source facts versus interpretations from 10-K or 10-Q sections.
 - **Synthesis Analyst:** merges specialist findings and preserves missing evidence and disagreement.
 
-The MCP server exposes `get_company_info`, `get_company_filings`, `get_fundamentals`, `get_market_analysis`, `get_filing_evidence`, `read_research_artifact`, `get_macro_series` and `calculate_financial_metrics`. Both offline runs and live runs use a real MCP subprocess. Tools have typed arguments and validated result boundaries. LangChain MCP adapters supply the same tools to the specialists.
+The MCP server exposes `get_company_info`, `get_company_filings`, `get_fundamentals`, `get_market_analysis`, `get_filing_evidence`, `get_filing_changes`, `read_research_artifact`, `get_macro_series` and `calculate_financial_metrics`. Both offline runs and live runs use a real MCP subprocess. Tools have typed arguments and validated result boundaries. LangChain MCP adapters supply the same tools to the specialists.
 
 ### Filing search
 
@@ -149,6 +149,16 @@ In live mode, the research chat searches the text of the company's filings and c
 With `PINECONE_API_KEY` set, passages are stored in your Pinecone account and searched by meaning, with the best extra keyword matches added. Each company has its own namespace. Only public filing text and the short search phrases the AI writes are sent. The chat AI cannot open your watchlist or preferences, but a phrase can reflect what you type in the chat, so keep private notes out of your questions. Without a key, a simpler keyword search runs on your computer.
 
 Each 10-K uses roughly 100,000 tokens of Pinecone's free monthly allowance (5 million per model); a large bank's can use three times that. A 10-Q or a management letter uses less. `evals/filing_search.py` checks search quality with 20 real questions; run it with `FINSIGHT_DATA_DIR` set to a temporary folder.
+
+### What changed since last year's 10-K
+
+When research includes Risk, the Filing risks tab starts by comparing the latest 10-K with the one a year earlier. Python compares Risk Factors and MD&A paragraph by paragraph, by their wording, so it costs nothing:
+
+- **New** and **removed** paragraphs have little or no matching text in the other year. A paragraph that only moved is not counted.
+- **Reworded** paragraphs are shown before and after.
+- Changes in numbers or years alone are ignored, and table rows are skipped, since the figures come from the financial data.
+
+The filing specialist receives the new and removed text, about 2,000 words shared between the sections, and writes an "In short" summary of up to four points. Each point cites the section of the year it comes from. The comparison is skipped for a 10-Q request, and a section missing in either year is named as a limitation. Saved reports and the Markdown export keep it.
 
 ### Skills, state and memory
 
@@ -271,7 +281,7 @@ Example prompts:
 
 - “Analyse Microsoft for long-term investment; focus on growth, FCF and major risks.”
 - “Explain the five-year operating margin trend.”
-- “What risks are mentioned in the latest 10-K?”
+- “What risks are mentioned in the latest 10-K?” (the Filing risks tab also shows what changed since last year)
 - “Inspect the latest 10-Q risk factors.” (select Risk and include `10-Q` in the request)
 - Follow-up: “How is free cash flow calculated?”
 - Follow-up: “What does the latest 10-K say about tariffs?”
@@ -334,7 +344,7 @@ finsight/
   reports/                 Markdown generation
   search/                  Filing passages: Pinecone and offline indexes, per-company library
   skills/                  Progressive domain instructions
-  tools/                   Deterministic calculations
+  tools/                   Deterministic calculations and the 10-K comparison
   workflows/               Research, comparison and approval workflows
   runtime.py               Checkpointer/store lifecycles
   ui.py                    Dashboard presentation
